@@ -1,0 +1,107 @@
+"""Kết nối SQLite và các hàm đọc/ghi notebook, tài liệu, đoạn văn.
+
+VÌ SAO SQLite: chỉ là 1 file, có sẵn trong Python, không cần cài server, chạy offline.
+VÌ SAO viết SQL trực tiếp (không dùng ORM): ít "phép thuật", đọc code là thấy câu lệnh chạy gì.
+"""
+import sqlite3
+from pathlib import Path
+
+from study_assistant.core.types import Chunk, Source
+
+SCHEMA_FILE = Path(__file__).parent / "migrations" / "0001_init.sql"
+
+
+def connect(path: Path | str) -> sqlite3.Connection:
+    """Mở CSDL và tạo bảng nếu chưa có. Mỗi luồng (thread) nên tự mở kết nối riêng."""
+    conn = sqlite3.connect(str(path))
+    conn.row_factory = sqlite3.Row            # cho phép đọc cột theo tên: row["text"]
+    conn.execute("PRAGMA foreign_keys = ON")  # bật để xoá notebook thì xoá luôn tài liệu, đoạn
+    if str(path) != ":memory:":
+        conn.execute("PRAGMA journal_mode = WAL")  # luồng UI đọc được trong khi luồng nền đang ghi
+    conn.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
+    return conn
+
+
+# ---------- Notebook ----------
+
+def create_notebook(conn: sqlite3.Connection, name: str) -> int:
+    """Tạo notebook mới, hoặc trả về id nếu tên đã tồn tại."""
+    row = conn.execute("SELECT id FROM notebooks WHERE name = ?", (name,)).fetchone()
+    if row:
+        return row["id"]
+    cur = conn.execute("INSERT INTO notebooks(name) VALUES (?)", (name,))
+    conn.commit()
+    return cur.lastrowid
+
+
+def list_notebooks(conn: sqlite3.Connection) -> list[tuple[int, str]]:
+    return [(r["id"], r["name"]) for r in conn.execute("SELECT id, name FROM notebooks ORDER BY id")]
+
+
+def delete_notebook(conn: sqlite3.Connection, notebook_id: int) -> None:
+    conn.execute("DELETE FROM notebooks WHERE id = ?", (notebook_id,))
+    conn.commit()
+
+
+# ---------- Tài liệu ----------
+
+def find_document(conn: sqlite3.Connection, notebook_id: int, sha256: str) -> int | None:
+    row = conn.execute(
+        "SELECT id FROM documents WHERE notebook_id = ? AND sha256 = ?", (notebook_id, sha256)
+    ).fetchone()
+    return row["id"] if row else None
+
+
+def add_document(conn, notebook_id: int, title: str, path: str, sha256: str, n_pages: int) -> int:
+    cur = conn.execute(
+        "INSERT INTO documents(notebook_id, title, path, sha256, n_pages) VALUES (?, ?, ?, ?, ?)",
+        (notebook_id, title, path, sha256, n_pages),
+    )
+    return cur.lastrowid
+
+
+def set_document_status(conn, document_id: int, status: str) -> None:
+    conn.execute("UPDATE documents SET status = ? WHERE id = ?", (status, document_id))
+
+
+def list_documents(conn, notebook_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, title, n_pages, status FROM documents WHERE notebook_id = ? ORDER BY id",
+        (notebook_id,),
+    ).fetchall()
+
+
+# ---------- Đoạn văn (chunk) ----------
+
+def insert_chunks(conn, notebook_id: int, document_id: int,
+                  chunks: list[Chunk], segmented: list[str]) -> list[int]:
+    """Lưu các đoạn, trả về danh sách id (dùng làm id vector trong FAISS)."""
+    ids = []
+    for i, (ch, seg) in enumerate(zip(chunks, segmented)):
+        cur = conn.execute(
+            "INSERT INTO chunks(notebook_id, document_id, ord, text, text_seg, page_start, page_end, n_tokens)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (notebook_id, document_id, i, ch.text, seg, ch.page_start, ch.page_end, ch.n_tokens),
+        )
+        ids.append(cur.lastrowid)
+    return ids
+
+
+def get_sources(conn, chunk_ids: list[int]) -> dict[int, Source]:
+    """Lấy chữ + tên tài liệu + số trang của các đoạn. marker tạm để 0, ContextBuilder đánh số sau."""
+    if not chunk_ids:
+        return {}
+    marks = ",".join("?" * len(chunk_ids))
+    rows = conn.execute(
+        f"SELECT c.id, c.text, c.page_start, c.page_end, d.title FROM chunks c"
+        f" JOIN documents d ON d.id = c.document_id WHERE c.id IN ({marks})",
+        chunk_ids,
+    ).fetchall()
+    return {
+        r["id"]: Source(0, r["id"], r["title"], r["page_start"], r["page_end"], r["text"])
+        for r in rows
+    }
+
+
+def count_chunks(conn, notebook_id: int) -> int:
+    return conn.execute("SELECT COUNT(*) FROM chunks WHERE notebook_id = ?", (notebook_id,)).fetchone()[0]

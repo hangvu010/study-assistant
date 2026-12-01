@@ -1,0 +1,14 @@
+# Thư viện lõi, đã ghim phiên bản. Python 3.12 (máy Vũ Hà: 3.12.4).
+# Đã kiểm tra 25/11/2026: tất cả có wheel cho Windows 64-bit dùng được với Python 3.12.
+PySide6==6.12.0              # wheel cp310-abi3-win_amd64 (abi3 = dùng được cho 3.10 trở lên)
+PyMuPDF==2.1                 # wheel cp311-abi3-win_amd64. License AGPL-3.0 (xem docs/05-rui-ro.md R08)
+underthesea==9.5.0           # thuần Python; underthesea-core 3.3.2 có wheel cp312-win_amd64
+sentence-transformers==6.3.0 # thuần Python
+transformers==5.24.1
+faiss-cpu==1.16.0            # wheel cp312-win_amd64
+numpy==2.5.5                 # wheel cp312-win_amd64 (numpy 2.5 cần Python >= 3.12, giờ đã thoả)
+psutil==7.2.2                # đo RAM
+huggingface-hub              # chỉ dùng trong scripts/download_models.py
+# torch bản CPU (nhẹ hơn nhiều so với bản CUDA, embedding chạy CPU để GPU dành cho LLM):
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.14.1+cpu            # wheel cp312-win_amd64 trên index CPU của PyTorch

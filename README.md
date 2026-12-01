@@ -1,67 +1,123 @@
-# Trợ lý học tập offline
+# Trợ lý học tập cá nhân (Study Assistant)
 
-Ứng dụng desktop cho một sinh viên đọc giáo trình trên máy riêng, không gọi API trả phí. Hỏi đáp bám tài liệu đã nạp và mở đúng trang khi bấm trích dẫn.
+Ứng dụng desktop kiểu NotebookLM chạy **offline** trên Windows 11, ưu tiên tiếng Việt. Bạn tạo notebook cho từng môn, thả tài liệu bài giảng vào (PDF, DOCX, PPTX, TXT, MD), rồi hỏi đáp. Câu trả lời có trích dẫn tới đúng trang hoặc slide và bấm vào để mở được.
 
-Máy mục tiêu: Windows 11, 8 GB RAM, GTX 1650 4 GB. Mã giữ một model nặng trong RAM và đường dẫn Unicode (tên file tiếng Việt).
+Đồ án môn *Phát triển phần mềm ứng dụng trên nền tảng desktop*. Hạn nộp dự kiến: 15/12/2026.
 
-File zip MVP đính kèm không có trên đĩa lúc dựng repo (`/agent/uploads` trống). Phần lõi được viết lại theo đúng stack đã chốt, không phải bản sao từng byte của zip. Đọc `CHANGELOG.md` trước khi mang đi bảo vệ.
+> **Trạng thái (25/11/2026): MVP (P0) đã chạy và có test trên máy Linux của trợ lý (CPU).** Chưa chạy trên Windows 11 của Vũ Hà. Hiện chỉ hỗ trợ PDF; DOCX/PPTX/TXT/MD, bấm trích dẫn mở trang, lịch sử chat là các task sau MVP.
+
+![Giao diện MVP chạy trên máy box](docs/img/mvp-ui-box.png)
+
+## Cài đặt trên Windows 11 (Python 3.12)
+
+Mở **PowerShell** trong thư mục dự án rồi chạy lần lượt:
+
+```powershell
+# 1. Tạo môi trường ảo (venv) bằng Python 3.12 và kích hoạt nó
+python -m venv .venv          # "python --version" phải ra 3.12.x
+.venv\Scripts\Activate.ps1
+# (Nếu PowerShell chặn script: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned)
+
+# 2. Cài thư viện lõi + thư viện test
+python -m pip install --upgrade pip
+pip install -r requirements/base.txt -r requirements/dev.txt
+
+# 3. Cài llama-cpp-python: bắt đầu bằng bản CPU cho chắc chạy được
+pip install -r requirements/cpu.txt
+#    Khi muốn dùng GPU, gỡ bản CPU rồi thử Vulkan (nhẹ) hoặc CUDA (cần thêm DLL CUDA, xem docs/05-rui-ro.md):
+#    pip uninstall -y llama-cpp-python ; pip install -r requirements/gpu-vulkan.txt
+
+# 4. Cài chính dự án ở chế độ "editable" để import được study_assistant
+pip install -e .
+
+# 5. Tải model (cần internet MỘT lần, ~1,6 GB), rồi kiểm tra môi trường
+python scripts/download_models.py
+python scripts/check_env.py
+```
+
+Cần có **Microsoft Visual C++ Redistributable 2015–2022 x64** (llama-cpp-python và faiss cần).
 
 ## Chạy
 
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python check_env.py
-python -m study_assistant ui
+```powershell
+# Giao diện
+python -m study_assistant
+
+# Dòng lệnh (tiện để thử nhanh)
+python -m study_assistant.cli add --notebook "Cấu trúc dữ liệu" tests\fixtures\vi_sample.pdf
+python -m study_assistant.cli ask --notebook "Cấu trúc dữ liệu" "Ngăn xếp hoạt động theo nguyên tắc nào?"
+python -m study_assistant.cli list
 ```
 
-Trên Linux/macOS thì kích hoạt venv bằng `source .venv/bin/activate`.
+Dữ liệu (SQLite, FAISS) nằm ở `data/`, model ở `models/`. Đổi chỗ bằng biến môi trường `SA_DATA_DIR`, `SA_MODELS_DIR`. Chạy offline hoàn toàn sau bước tải model (đặt thêm `$env:HF_HUB_OFFLINE=1` để chắc chắn không gọi mạng).
 
-Nạp và hỏi từ dòng lệnh:
+## Test
 
-```bash
-python -m study_assistant ingest --notebook "Mật mã" "Tài liệu/chương 1.pdf"
-python -m study_assistant ask --notebook "Mật mã" "RSA là gì?"
+```powershell
+pytest -m "not model and not ui"     # unit test, không cần model, vài giây
+pytest -m ui                         # giao diện (pytest-qt), dùng pipeline giả
+pytest -m model -s                   # cần model: tìm kiếm thật + cổng MVP (vài phút trên CPU)
+pytest                               # tất cả
 ```
 
-SQLite mặc định nằm ở `data/study.sqlite`. Đổi bằng `--db` hoặc biến `STUDY_DB`.
+Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) vào `eval/results/mvp_<tên máy>.json`.
 
-## Model local
+## Đọc code theo thứ tự nào
 
-Không tải model trong lúc cài đặt thường, vì torch và GGUF dễ làm đầy máy 8 GB.
+| Thứ tự | Module | Học được gì |
+|---|---|---|
+| 1 | `ingest/loaders/pdf.py` + `ingest/normalize.py` | Đọc PDF theo trang, NFC tiếng Việt |
+| 2 | `ingest/chunker.py` | Chia đoạn 450/60 theo câu và tiêu đề |
+| 3 | `storage/migrations/0001_init.sql` + `storage/db.py` + `index/fts.py` + `nlp/vi_tokenize.py` | SQLite, FTS5 BM25, tách từ |
+| 4 | `index/embedder.py` + `index/faiss_store.py` + `retrieval/fusion.py` | Vector, cosine, RRF |
+| 5 | `llm/prompts.py` + `llm/engine.py` + `llm/citations.py` + `retrieval/pipeline.py` | Prompt, Qwen3, trích dẫn, từ chối |
+| 6 | `ui/workers.py` + `ui/main_window.py` | PySide6, QThread, signal/slot |
 
-```bash
-pip install -r requirements-models.txt
-```
+## Công nghệ
 
-Đặt file `models/Qwen3-1.7B-Q4_K_M.gguf` hoặc trỏ `STUDY_LLM_PATH`. Thinking của Qwen3 tắt qua `enable_thinking=False`. `STUDY_N_GPU_LAYERS` mặc định `0` (chạy CPU) để card 4 GB còn chỗ vẽ màn hình.
+- Giao diện: PySide6 (Qt 6); việc nặng chạy trong QThread.
+- Đọc tài liệu: PyMuPDF, python-docx, python-pptx.
+- Tìm kiếm lai: BM25 (SQLite FTS5 + tách từ underthesea) kết hợp tìm theo ngữ nghĩa (multilingual-e5-small + FAISS), hợp nhất bằng RRF, có reranker tuỳ chọn.
+- LLM cục bộ: Qwen3-1.7B GGUF Q4_K_M chạy bằng llama.cpp (llama-cpp-python), tắt chế độ thinking.
+- Fine-tune embedding cho tiếng Việt (sau MVP), train trên Kaggle (chính) hoặc Colab.
+- Đóng gói: PyInstaller (onedir), model để ngoài exe.
 
-Chưa có model thì tìm kiếm BM25 vẫn chạy. Câu trả lời khi đó là các đoạn tìm được, không phải câu do LLM viết.
+## Máy mục tiêu
 
-Đo tốc độ khi đã có file GGUF:
+i5-11400H, GTX 1650 Max-Q 4 GB VRAM, RAM 8 GB, Windows 11, Python 3.12.4 (đã có sẵn trên máy, xem `docs/adr/0001-python-3-12.md`).
 
-```bash
-python scripts/bench_llm.py
-```
+## Tài liệu thiết kế
 
-JSON ghi vào `eval/results/`. Khóa `machine` là máy vừa chạy. Thiếu model thì mọi số đo để `null`.
+| Tài liệu | Nội dung |
+|---|---|
+| [docs/01-phan-tich-yeu-cau.md](docs/01-phan-tich-yeu-cau.md) | Yêu cầu chức năng, phi chức năng, phụ thuộc và phiên bản |
+| [docs/02-kien-truc.md](docs/02-kien-truc.md) | Kiến trúc, luồng dữ liệu, sơ đồ module, lược đồ SQLite, interface |
+| [docs/03-cau-truc-repo.md](docs/03-cau-truc-repo.md) | Cấu trúc thư mục và cách tổ chức test |
+| [docs/04-danh-sach-task.md](docs/04-danh-sach-task.md) | Task theo thứ tự phụ thuộc, theo tuần |
+| [docs/05-rui-ro.md](docs/05-rui-ro.md) | Rủi ro tương thích (Windows, 8 GB RAM, 4 GB VRAM) và cách giảm |
+| [docs/06-chien-luoc-train.md](docs/06-chien-luoc-train.md) | Chiến lược fine-tune embedding, Colab/Kaggle |
+| [docs/07-tieu-chi-nghiem-thu.md](docs/07-tieu-chi-nghiem-thu.md) | Tiêu chí nghiệm thu từng mốc |
+| [docs/nguon-tham-khao.md](docs/nguon-tham-khao.md) | Model, dataset, thư viện, dự án tham khảo kèm license |
+| [docs/adr/](docs/adr/) | Các quyết định kỹ thuật đã đổi so với thiết kế ban đầu, kèm lý do |
 
-## Kiểm tra
+## Mốc
 
-```bash
-pytest
-ruff check study_assistant tests scripts check_env.py
-```
+| Mốc | Hạn | Nội dung |
+|---|---|---|
+| M0 | 25/11 | Môi trường, khung app, đọc PDF theo trang |
+| M1 | 2/12 | **MVP**: PDF → embedding → tìm kiếm lai → Qwen3-1.7B trả lời có số trang |
+| M2 | 6/12 | Benchmark 200 câu |
+| M3 | 9/12 | Đánh giá, fine-tune embedding, so sánh 1.7B và 4B |
+| M4 | 12/12 | Quiz, flashcard (P2) |
+| M5 | 15/12 | Đóng gói exe, báo cáo, demo |
 
-## Đọc mã theo thứ tự bảo vệ
+## Nguyên tắc
 
-1. `study_assistant/chunker.py` — vì sao `page_start` không được lùi về trang trước.
-2. `study_assistant/loaders/` — PDF, DOCX, PPTX cùng một kiểu `Block`.
-3. `study_assistant/store.py` và `segment.py` — FTS5, dấu tiếng Việt, lịch sử chat.
-4. `study_assistant/rrf.py` — gộp hạng BM25 và vector.
-5. `study_assistant/refusal.py` — hai lớp từ chối.
-6. `study_assistant/model_manager.py` — một model nặng.
-7. `study_assistant/ui/workers.py` và `ui/pdf_pane.py` — hỏi trong lúc nạp, bấm trích dẫn mở trang.
+- App hoàn chỉnh chạy offline: tài liệu của người dùng cuối không rời khỏi máy. Trong lúc phát triển được dùng giáo trình để train trên Kaggle/Colab (`docs/adr/0002-du-lieu-train-tren-cloud.md`).
+- Mỗi module có test trước khi tích hợp; chưa có test thì chưa tính là xong.
+- Không đổi công nghệ lõi mà không ghi lý do (xem `docs/adr/`).
+- Không bịa số liệu: mọi bảng sinh từ `eval/results/`.
 
-Tài liệu dài hơn nằm trong `docs/`.
+## License
+
+Chưa chốt. Nếu giữ PyMuPDF (AGPL-3.0) thì dự án dự kiến dùng AGPL-3.0 (xem `docs/05-rui-ro.md`, R08).

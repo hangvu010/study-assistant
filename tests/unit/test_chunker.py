@@ -1,0 +1,77 @@
+import itertools
+import re
+
+import pytest
+
+from study_assistant.core.types import Page
+from study_assistant.ingest.chunker import chunk_pages, is_heading
+from study_assistant.nlp.token_counter import word_counter
+from tests.conftest import HAS_E5
+
+
+def _long_pages():
+    # 3 trang, mỗi trang 2 đoạn x 20 câu x 10 chữ = 400 chữ/trang
+    pages = []
+    for n in range(1, 4):
+        paras = []
+        for p in range(2):
+            sentences = [f"Câu số {s} của đoạn {p} ở trang {n} có đúng mười chữ." for s in range(20)]
+            paras.append(" ".join(sentences))
+        pages.append(Page(n, "\n\n".join(paras)))
+    return pages
+
+
+def test_no_chunk_exceeds_size():
+    chunks = chunk_pages(_long_pages(), word_counter, size=100, overlap=20)
+    assert chunks
+    assert all(c.n_tokens <= 100 for c in chunks)
+
+
+def test_every_chunk_keeps_valid_page_range():
+    chunks = chunk_pages(_long_pages(), word_counter, size=100, overlap=20)
+    for c in chunks:
+        assert 1 <= c.page_start <= c.page_end <= 3
+    assert {c.page_start for c in chunks} == {1, 2, 3}
+
+
+def test_consecutive_chunks_overlap():
+    chunks = chunk_pages(_long_pages(), word_counter, size=100, overlap=20)
+    for a, b in itertools.pairwise(chunks):
+        last_sentence = re.split(r"(?<=\.)\s+", a.text)[-1]
+        assert last_sentence in b.text  # câu cuối của đoạn trước được lặp ở đầu đoạn sau
+
+
+def test_same_input_same_output():
+    assert chunk_pages(_long_pages(), word_counter, 100, 20) == chunk_pages(_long_pages(), word_counter, 100, 20)
+
+
+def test_heading_starts_new_chunk():
+    body = " ".join(["Đây là một câu nội dung dài đủ mười chữ nhé."] * 15)  # 150 chữ
+    pages = [Page(1, f"Chương 1. Mở đầu\n\n{body}\n\nChương 2. Nội dung\n\n{body}")]
+    chunks = chunk_pages(pages, word_counter, size=400, overlap=20)
+    assert len(chunks) == 2
+    assert chunks[1].text.startswith("Chương 2. Nội dung")  # không lặp phần cuối chương 1 sang chương 2
+
+
+def test_very_long_sentence_is_split():
+    pages = [Page(1, " ".join(["chữ"] * 250))]  # một "câu" 250 chữ không có dấu chấm
+    chunks = chunk_pages(pages, word_counter, size=100, overlap=10)
+    assert all(c.n_tokens <= 100 for c in chunks)
+    assert len(chunks) >= 3
+
+
+def test_heading_detection():
+    assert is_heading("Chương 3. Tìm kiếm nhị phân")
+    assert is_heading("2.3 Quicksort")
+    assert not is_heading("Tìm kiếm nhị phân là thuật toán tìm một giá trị trong mảng.")
+
+
+@pytest.mark.skipif(not HAS_E5, reason="chưa tải tokenizer e5 (scripts/download_models.py)")
+def test_real_tokenizer_never_exceeds_512_with_prefix(sample_pdf):
+    from study_assistant.ingest.loaders.pdf import load_pdf
+    from study_assistant.nlp.token_counter import make_e5_counter
+    count = make_e5_counter()
+    pages, _ = load_pdf(sample_pdf)
+    for size, overlap in [(450, 60), (120, 30)]:
+        for c in chunk_pages(pages, count, size, overlap):
+            assert count("passage: " + c.text) + 2 <= 512  # +2 cho token <s> và </s>

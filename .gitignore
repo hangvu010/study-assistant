@@ -1,9 +1,11 @@
-.venv/
 __pycache__/
-.pytest_cache/
 *.pyc
-data/
-*.sqlite
+.venv/
 models/
-eval/results/*.json
+data/
+eval/private/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
 .ruff_cache/

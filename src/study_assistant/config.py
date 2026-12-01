@@ -1,0 +1,54 @@
+"""Mọi đường dẫn và hằng số cấu hình nằm ở một chỗ.
+
+VÌ SAO gom về một file: khi bảo vệ, thầy hỏi "chunk dài bao nhiêu, lấy mấy đoạn?"
+thì chỉ cần mở file này. Đổi số ở đây, cả app đổi theo.
+"""
+import os
+from pathlib import Path
+
+# Thư mục gốc của dự án (chứa README.md). parents[2] = đi lên 2 cấp từ src/study_assistant/.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# Cho phép đổi chỗ để model/dữ liệu bằng biến môi trường (ví dụ ổ D: còn trống nhiều hơn).
+MODELS_DIR = Path(os.environ.get("SA_MODELS_DIR", PROJECT_ROOT / "models"))
+DATA_DIR = Path(os.environ.get("SA_DATA_DIR", PROJECT_ROOT / "data"))
+
+LLM_PATH = MODELS_DIR / "llm" / "Qwen3-1.7B-Q4_K_M.gguf"
+EMBEDDING_DIR = MODELS_DIR / "embedding" / "multilingual-e5-small"
+
+# --- Chia đoạn (chunk) ---
+CHUNK_TOKENS = 450      # mục tiêu mỗi đoạn; e5-small chỉ đọc tối đa 512 token
+CHUNK_OVERLAP = 60      # lặp lại ~60 token cuối đoạn trước để không cắt đôi một ý
+
+# --- Tìm kiếm ---
+TOP_K_EACH = 10         # lấy 10 kết quả từ BM25 và 10 từ FAISS
+TOP_K_FINAL = 5         # sau khi hợp nhất bằng RRF chỉ giữ 5 đoạn đưa cho LLM
+RRF_K = 60              # hằng số trong công thức RRF (giá trị chuẩn trong bài báo gốc)
+CONTEXT_BUDGET = 2400   # tối đa 2400 token Qwen cho phần ngữ cảnh
+# Ngưỡng bằng chứng: nếu đoạn giống nhất có độ tương đồng cosine thấp hơn số này
+# thì coi như tài liệu không nói gì về câu hỏi -> từ chối, không gọi LLM.
+# Số này được chọn bằng cách đo trên tài liệu mẫu (xem CHANGELOG), không phải đoán.
+MIN_DENSE_SCORE = float(os.environ.get("SA_MIN_DENSE_SCORE", "0.80"))
+
+# --- LLM ---
+N_CTX = 4096
+# -1 = đưa hết layer lên GPU (bản CUDA/Vulkan). Bản CPU sẽ tự bỏ qua giá trị này.
+N_GPU_LAYERS = int(os.environ.get("SA_N_GPU_LAYERS", "-1"))
+TEMPERATURE = 0.4
+TOP_P = 0.8
+TOP_K = 20
+PRESENCE_PENALTY = 1.5
+MAX_ANSWER_TOKENS = 768
+
+REFUSAL_TEXT = "Không tìm thấy thông tin này trong tài liệu của notebook."
+
+
+def db_path() -> Path:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    return DATA_DIR / "app.db"
+
+
+def faiss_dir() -> Path:
+    d = DATA_DIR / "faiss"
+    d.mkdir(parents=True, exist_ok=True)
+    return d

@@ -1,0 +1,4 @@
+# llama-cpp-python bản Vulkan: chỉ cần vulkan-1.dll (driver GPU thường cài sẵn). Wheel nhỏ (~42 MB).
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan
+--only-binary llama-cpp-python
+llama-cpp-python==0.3.36

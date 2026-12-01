@@ -1,0 +1,360 @@
+{
+  "machine": "grok-bot-vm-200320283 | Linux-6.12.113+-x86_64-with-glibc2.41 | CPU",
+  "llm_backend": "llama-cpp-python CPU (box)",
+  "ingest_seconds_4_pages": 6.12,
+  "chunks": 4,
+  "page_correct": "10/10",
+  "refused_correctly": "3/3",
+  "wrongly_refused": 0,
+  "peak_rss_mb": 3837,
+  "rows": [
+    {
+      "id": "q01",
+      "question": "Ngăn xếp hoạt động theo nguyên tắc nào?",
+      "answerable": true,
+      "gold_page": 1,
+      "answer": "Ngăn xếp hoạt động theo nguyên tắc **vào sau ra trước** (LIFO), tức phần tử được thêm vào cuối cùng sẽ được lấy ra đầu tiên. [1]",
+      "refused": false,
+      "cited_pages": [
+        [
+          1,
+          1
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 10534,
+      "prompt_tokens": 1272,
+      "answer_tokens": 38,
+      "first_token_ms": 6216,
+      "total_ms": 8525,
+      "retrieval_ms": 17,
+      "best_dense": 0.8896,
+      "chunk_ids": [
+        1,
+        2,
+        4,
+        3
+      ]
+    },
+    {
+      "id": "q02",
+      "question": "Hiện tượng tràn ngăn xếp xảy ra khi nào?",
+      "answerable": true,
+      "gold_page": 1,
+      "answer": "Hiện tượng tràn ngăn xếp (stack overflow) xảy ra khi hàm gọi đệ quy quá nhiều lần mà không có điểm dừng, dẫn đến vùng nhớ ngăn xếp lời gọi hàm bị đầy. [1]",
+      "refused": false,
+      "cited_pages": [
+        [
+          1,
+          1
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 6596,
+      "prompt_tokens": 1272,
+      "answer_tokens": 44,
+      "first_token_ms": 4091,
+      "total_ms": 6560,
+      "retrieval_ms": 32,
+      "best_dense": 0.8366,
+      "chunk_ids": [
+        1,
+        4,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "q03",
+      "question": "Trình soạn thảo văn bản dùng ngăn xếp để làm chức năng gì?",
+      "answerable": true,
+      "gold_page": 1,
+      "answer": "Trình soạn thảo văn bản dùng ngăn xếp để cài đặt chức năng hoàn tác (undo): mỗi thao tác chỉnh sửa được đẩy vào ngăn xếp, khi người dùng bấm hoàn tác thì thao tác gần nhất được lấy ra và đảo ngược. [1]",
+      "refused": false,
+      "cited_pages": [
+        [
+          1,
+          1
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 6177,
+      "prompt_tokens": 1277,
+      "answer_tokens": 56,
+      "first_token_ms": 2801,
+      "total_ms": 6152,
+      "retrieval_ms": 21,
+      "best_dense": 0.8672,
+      "chunk_ids": [
+        1,
+        4,
+        3,
+        2
+      ]
+    },
+    {
+      "id": "q04",
+      "question": "Hàng đợi hoạt động theo nguyên tắc nào?",
+      "answerable": true,
+      "gold_page": 2,
+      "answer": "Hàng đợi hoạt động theo nguyên tắc vào trước ra trước (FIFO), tức là phần tử được thêm vào trước sẽ được lấy ra trước. [1]",
+      "refused": false,
+      "cited_pages": [
+        [
+          2,
+          2
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 7713,
+      "prompt_tokens": 1271,
+      "answer_tokens": 34,
+      "first_token_ms": 5679,
+      "total_ms": 7693,
+      "retrieval_ms": 16,
+      "best_dense": 0.889,
+      "chunk_ids": [
+        2,
+        1,
+        4,
+        3
+      ]
+    },
+    {
+      "id": "q05",
+      "question": "Hàng đợi vòng được cài đặt như thế nào?",
+      "answerable": true,
+      "gold_page": 2,
+      "answer": "Hàng đợi vòng được cài đặt bằng mảng có kích thước cố định, với hai chỉ số đầu và cuối. Khi chỉ số cuối chạy tới hết mảng, nó quay lại vị trí 0 nếu vị trí đó còn trống, nhờ phép chia lấy dư cho kích thước mảng. [1]",
+      "refused": false,
+      "cited_pages": [
+        [
+          2,
+          2
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 8311,
+      "prompt_tokens": 1272,
+      "answer_tokens": 67,
+      "first_token_ms": 4474,
+      "total_ms": 8284,
+      "retrieval_ms": 22,
+      "best_dense": 0.8862,
+      "chunk_ids": [
+        2,
+        4,
+        1,
+        3
+      ]
+    },
+    {
+      "id": "q06",
+      "question": "Điều kiện để áp dụng tìm kiếm nhị phân là gì?",
+      "answerable": true,
+      "gold_page": 3,
+      "answer": "Điều kiện để áp dụng tìm kiếm nhị phân là mảng phải được sắp xếp theo thứ tự [1].",
+      "refused": false,
+      "cited_pages": [
+        [
+          3,
+          3
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 6952,
+      "prompt_tokens": 1273,
+      "answer_tokens": 25,
+      "first_token_ms": 5514,
+      "total_ms": 6930,
+      "retrieval_ms": 18,
+      "best_dense": 0.9136,
+      "chunk_ids": [
+        3,
+        4,
+        1,
+        2
+      ]
+    },
+    {
+      "id": "q07",
+      "question": "Độ phức tạp thời gian của tìm kiếm nhị phân là bao nhiêu?",
+      "answerable": true,
+      "gold_page": 3,
+      "answer": "Độ phức tạp thời gian của tìm kiếm nhị phân là O(log n). [1]",
+      "refused": false,
+      "cited_pages": [
+        [
+          3,
+          3
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 1327,
+      "prompt_tokens": 1277,
+      "answer_tokens": 20,
+      "first_token_ms": 176,
+      "total_ms": 1302,
+      "retrieval_ms": 21,
+      "best_dense": 0.8959,
+      "chunk_ids": [
+        3,
+        4,
+        1,
+        2
+      ]
+    },
+    {
+      "id": "q08",
+      "question": "Sắp xếp nổi bọt có độ phức tạp thời gian là bao nhiêu?",
+      "answerable": true,
+      "gold_page": 4,
+      "answer": "Sắp xếp nổi bọt có độ phức tạp thời gian là O(n²) [1].",
+      "refused": false,
+      "cited_pages": [
+        [
+          4,
+          4
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 6985,
+      "prompt_tokens": 1280,
+      "answer_tokens": 22,
+      "first_token_ms": 5727,
+      "total_ms": 6959,
+      "retrieval_ms": 22,
+      "best_dense": 0.8697,
+      "chunk_ids": [
+        4,
+        3,
+        1,
+        2
+      ]
+    },
+    {
+      "id": "q09",
+      "question": "Khi nào sắp xếp nhanh rơi vào trường hợp xấu nhất?",
+      "answerable": true,
+      "gold_page": 4,
+      "answer": "Trường hợp xấu nhất của sắp xếp nhanh xảy ra khi phần tử chốt luôn là phần tử nhỏ nhất hoặc lớn nhất, ví dụ như khi chọn phần tử đầu tiên làm chốt cho một mảng đã sắp xếp sẵn. [1]",
+      "refused": false,
+      "cited_pages": [
+        [
+          4,
+          4
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 7270,
+      "prompt_tokens": 1276,
+      "answer_tokens": 52,
+      "first_token_ms": 4230,
+      "total_ms": 7237,
+      "retrieval_ms": 28,
+      "best_dense": 0.8553,
+      "chunk_ids": [
+        4,
+        1,
+        3,
+        2
+      ]
+    },
+    {
+      "id": "q10",
+      "question": "Phần tử chốt trong sắp xếp nhanh dùng để làm gì?",
+      "answerable": true,
+      "gold_page": 4,
+      "answer": "Phần tử chốt trong sắp xếp nhanh được dùng để phân hoạch mảng sao cho các phần tử nhỏ hơn chốt nằm bên trái và các phần tử lớn hơn chốt nằm bên phải [1].",
+      "refused": false,
+      "cited_pages": [
+        [
+          4,
+          4
+        ]
+      ],
+      "page_ok": true,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 8909,
+      "prompt_tokens": 1276,
+      "answer_tokens": 45,
+      "first_token_ms": 6138,
+      "total_ms": 8882,
+      "retrieval_ms": 20,
+      "best_dense": 0.8848,
+      "chunk_ids": [
+        4,
+        3,
+        1,
+        2
+      ]
+    },
+    {
+      "id": "n01",
+      "question": "Thủ đô của nước Pháp là thành phố nào?",
+      "answerable": false,
+      "gold_page": null,
+      "answer": "Không tìm thấy thông tin này trong tài liệu của notebook.",
+      "refused": true,
+      "cited_pages": [],
+      "page_ok": false,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 48,
+      "retrieval_ms": 48,
+      "best_dense": 0.7489,
+      "reason": "không đủ bằng chứng"
+    },
+    {
+      "id": "n02",
+      "question": "Quang hợp ở thực vật tạo ra những chất gì?",
+      "answerable": false,
+      "gold_page": null,
+      "answer": "Không tìm thấy thông tin này trong tài liệu của notebook.",
+      "refused": true,
+      "cited_pages": [],
+      "page_ok": false,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 32,
+      "retrieval_ms": 32,
+      "best_dense": 0.7765,
+      "reason": "không đủ bằng chứng"
+    },
+    {
+      "id": "n03",
+      "question": "Ai là tác giả của Truyện Kiều?",
+      "answerable": false,
+      "gold_page": null,
+      "answer": "Không tìm thấy thông tin này trong tài liệu của notebook.",
+      "refused": true,
+      "cited_pages": [],
+      "page_ok": false,
+      "invalid_markers": [],
+      "cited_other_notebook": false,
+      "wall_ms": 27,
+      "retrieval_ms": 27,
+      "best_dense": 0.7296,
+      "reason": "không đủ bằng chứng"
+    }
+  ]
+}

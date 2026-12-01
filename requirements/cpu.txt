@@ -1,0 +1,4 @@
+# llama-cpp-python bản CPU (dự phòng, chạy mọi máy). Wheel py3-none-win_amd64 nên dùng được cho 3.12.
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+--only-binary llama-cpp-python
+llama-cpp-python==0.3.36

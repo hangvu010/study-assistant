@@ -1,0 +1,61 @@
+"""Test giao diện bằng pytest-qt, dùng pipeline GIẢ (không cần model) để chạy nhanh.
+
+Kiểm tra hành vi: cửa sổ mở, hỏi -> luồng nền trả lời -> câu trả lời + trích dẫn hiện ra,
+và luồng UI không bị chặn trong lúc luồng nền làm việc.
+"""
+import time
+
+import pytest
+
+from study_assistant.core.types import Answer, Source
+from study_assistant.storage import db
+from study_assistant.ui.main_window import MainWindow
+from study_assistant.ui.workers import BackendWorker
+
+pytestmark = pytest.mark.ui
+
+
+class FakeModels:
+    def release_all(self):
+        pass
+
+
+class FakePipeline:
+    def __init__(self, conn, models):
+        pass
+
+    def ask(self, notebook_id, question, on_token=None):
+        time.sleep(1.0)  # giả vờ LLM đang nghĩ 1 giây
+        on_token("Ngăn xếp là LIFO [1].")
+        return Answer("Ngăn xếp là LIFO [1].", [Source(1, 7, "Bài giảng", 3, 3, "...")])
+
+
+@pytest.fixture
+def window(qtbot, tmp_path):
+    path = tmp_path / "app.db"
+    conn = db.connect(path)
+    db.create_notebook(conn, "Cấu trúc dữ liệu")
+    conn.close()
+    worker = BackendWorker(db_path=path, models=FakeModels(), pipeline_factory=FakePipeline)
+    w = MainWindow(worker=worker, db_path=path)
+    qtbot.addWidget(w)
+    yield w
+    w.close()
+
+
+def test_window_opens_with_notebook(window):
+    assert window.notebook_box.count() == 1
+    assert window.notebook_box.currentText() == "Cấu trúc dữ liệu"
+
+
+def test_ask_shows_answer_and_citation_without_freezing(window, qtbot):
+    window.question.setText("Ngăn xếp là gì?")
+    t0 = time.perf_counter()
+    window.ask_btn.click()
+    assert time.perf_counter() - t0 < 0.2       # bấm nút trả về ngay, không đợi 1 giây
+    assert not window.ask_btn.isEnabled()       # khoá nút trong lúc chờ
+    with qtbot.waitSignal(window.worker.answer_ready, timeout=5000):
+        pass
+    assert "LIFO" in window.answer_view.toPlainText()
+    assert window.citations.item(0).text() == "[1] Bài giảng – trang 3"
+    assert window.ask_btn.isEnabled()

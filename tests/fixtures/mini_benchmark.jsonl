@@ -1,0 +1,13 @@
+{"id": "q01", "question": "Ngăn xếp hoạt động theo nguyên tắc nào?", "gold_page": 1, "answerable": true}
+{"id": "q02", "question": "Hiện tượng tràn ngăn xếp xảy ra khi nào?", "gold_page": 1, "answerable": true}
+{"id": "q03", "question": "Trình soạn thảo văn bản dùng ngăn xếp để làm chức năng gì?", "gold_page": 1, "answerable": true}
+{"id": "q04", "question": "Hàng đợi hoạt động theo nguyên tắc nào?", "gold_page": 2, "answerable": true}
+{"id": "q05", "question": "Hàng đợi vòng được cài đặt như thế nào?", "gold_page": 2, "answerable": true}
+{"id": "q06", "question": "Điều kiện để áp dụng tìm kiếm nhị phân là gì?", "gold_page": 3, "answerable": true}
+{"id": "q07", "question": "Độ phức tạp thời gian của tìm kiếm nhị phân là bao nhiêu?", "gold_page": 3, "answerable": true}
+{"id": "q08", "question": "Sắp xếp nổi bọt có độ phức tạp thời gian là bao nhiêu?", "gold_page": 4, "answerable": true}
+{"id": "q09", "question": "Khi nào sắp xếp nhanh rơi vào trường hợp xấu nhất?", "gold_page": 4, "answerable": true}
+{"id": "q10", "question": "Phần tử chốt trong sắp xếp nhanh dùng để làm gì?", "gold_page": 4, "answerable": true}
+{"id": "n01", "question": "Thủ đô của nước Pháp là thành phố nào?", "gold_page": null, "answerable": false}
+{"id": "n02", "question": "Quang hợp ở thực vật tạo ra những chất gì?", "gold_page": null, "answerable": false}
+{"id": "n03", "question": "Ai là tác giả của Truyện Kiều?", "gold_page": null, "answerable": false}

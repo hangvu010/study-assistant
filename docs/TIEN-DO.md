@@ -7,20 +7,21 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - A1. Xuống dòng mọi vùng chữ. Commit `4e407bf`.
 - A2. Nhãn trích dẫn ngắn. Commit `418701e`.
 - A3. Một khung chat Markdown. Commit `a49c292`.
+- B1. Token hiện dần, hủy, thời gian dưới câu. Commit ghi ở lần đẩy này.
 
 ## Đang làm
 
-- B1. Token hiện dần trong khung chat. Hủy vẫn được. Hết câu thì gắn trích dẫn. Hiện thời gian tới token đầu và tổng thời gian.
+- B2. Sau khi nạp tài liệu: tóm tắt và 3 câu gợi ý, chạy ở worker, cache SQLite theo document, bấm để hỏi.
 
-## Bước tiếp của B1
+## Bước tiếp của B2
 
-1. Khi `answer_ready`, ghi `first_token_ms` và `total_ms` dưới bong bóng.
-2. Nếu `cancelled`, bong bóng là "Đã hủy." và không ghi lịch sử (pipeline đã vậy).
-3. Test giả pipeline có stats, kiểm tra chữ "token đầu" trong khung chat.
-4. `pytest tests/ui/test_main_window.py tests/ui/test_chat_view.py`.
+1. Bảng `document_briefs(document_id, summary, questions_json)`.
+2. Hàm `build_brief(chunks, complete)` trả JSON, thử lại một lần nếu JSON hỏng.
+3. `AskWorker.summarize(document_id)` gọi sau `ingest_done` nếu chưa có cache.
+4. Ba nút câu hỏi gọi `_ask`.
+5. Test với LLM giả, không gọi model thật.
 
 ## Chưa làm
-- B2 tóm tắt và 3 câu gợi ý, cache SQLite.
 - B3 tô đoạn trong QPdfView.
 - B4 quiz và flashcard.
 - B5 giao diện sáng/tối.

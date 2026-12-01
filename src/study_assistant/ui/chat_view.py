@@ -13,6 +13,18 @@ from study_assistant.ui.wrapping import wrap_text_edit
 _BODY = re.compile(r"<body[^>]*>(.*)</body>", re.DOTALL | re.IGNORECASE)
 
 
+def timing_line(stats: dict | None) -> str:
+    """Dòng thời gian dưới câu trả lời. Thiếu số thì bỏ phần đó, không điền 0 giả."""
+    if not stats:
+        return ""
+    bits = []
+    if stats.get("first_token_ms") is not None:
+        bits.append(f"token đầu {stats['first_token_ms'] / 1000:.1f}s")
+    if stats.get("total_ms") is not None:
+        bits.append(f"tổng {stats['total_ms'] / 1000:.1f}s")
+    return " · ".join(bits)
+
+
 def markdown_fragment(text: str) -> str:
     document = QTextDocument()
     document.setMarkdown(text or "")
@@ -47,6 +59,15 @@ class ChatView(QTextBrowser):
     def finish_assistant(self, text: str) -> None:
         self._turns.append(("assistant", text))
         self._live = ""
+        self._render()
+
+    def add_footer(self, line: str) -> None:
+        if not line or not self._turns or self._turns[-1][0] != "assistant":
+            return
+        role, text = self._turns[-1]
+        if line in text:
+            return
+        self._turns[-1] = (role, text + "\n\n*" + line + "*")
         self._render()
 
     def _render(self) -> None:

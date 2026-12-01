@@ -74,3 +74,34 @@ def test_ask_shows_answer_and_citation_without_freezing(window, qtbot):
     assert window.citations.item(0).text() == "Bài giảng · trang 3"
     assert window.citations.item(0).toolTip() == "chunk 7"
     assert window.ask_btn.isEnabled()
+
+
+def test_finished_answer_shows_timing(qtbot, tmp_path):
+    path = tmp_path / "app.db"
+    conn = db.connect(path)
+    db.create_notebook(conn, "Môn")
+    conn.close()
+
+    class TimedPipeline:
+        def __init__(self, conn, models):
+            pass
+
+        def ask(self, notebook_id, question, on_token=None, cancel=None):
+            on_token("Đang ")
+            on_token("viết")
+            return Answer("Đang viết", [Source(1, 3, "a.pdf", 1, 1, "x", "a.pdf")],
+                          stats={"first_token_ms": 400, "total_ms": 2100})
+
+    worker = BackendWorker(db_path=path, models=FakeModels(), pipeline_factory=TimedPipeline)
+    window = MainWindow(worker=worker, db_path=path, warmup=False)
+    qtbot.addWidget(window)
+    window.question.setText("Hỏi")
+    window.ask_btn.click()
+    with qtbot.waitSignal(window.worker.answer_ready, timeout=5000):
+        pass
+    qtbot.waitUntil(lambda: "token đầu" in window.chat.toPlainText(), timeout=2000)
+    plain = window.chat.toPlainText()
+    assert "Đang viết" in plain
+    assert "token đầu 0.4s" in plain
+    assert "tổng 2.1s" in plain
+    window.close()

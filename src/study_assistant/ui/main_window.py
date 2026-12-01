@@ -25,7 +25,7 @@ from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
 from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
-from study_assistant.ui.chat_view import ChatView
+from study_assistant.ui.chat_view import ChatView, timing_line
 from study_assistant.ui.labels import citation_caption, citation_tip
 from study_assistant.ui.pdf_pane import PdfPane
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
@@ -191,14 +191,21 @@ class MainWindow(QMainWindow):
 
     def _on_answer(self, answer):
         self._streaming = False
-        rows = []
-        if self.current_notebook() is not None and not answer.stats.get("cancelled"):
-            rows = db.list_messages(self.conn, self.current_notebook())
-        if rows:
-            self.chat.load_rows(rows)
+        if answer.stats.get("cancelled"):
+            self.chat.finish_assistant("Đã hủy.")
+            self.citations.clear()
         else:
-            self.chat.finish_assistant(answer.text)
-        self._fill_citations(answer.citations)
+            rows = []
+            if self.current_notebook() is not None:
+                rows = db.list_messages(self.conn, self.current_notebook())
+            if rows:
+                self.chat.load_rows(rows)
+                self.chat.add_footer(timing_line(answer.stats))
+            else:
+                footer = timing_line(answer.stats)
+                text = answer.text if not footer else answer.text + "\n\n*" + footer + "*"
+                self.chat.finish_assistant(text)
+            self._fill_citations(answer.citations)
         if answer.stats.get("cancelled"):
             self.status.setText("Đã hủy câu hỏi.")
         else:

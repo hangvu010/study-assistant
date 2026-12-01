@@ -1,8 +1,14 @@
 import pytest
 
-from study_assistant.ui.chat_view import ChatView, markdown_fragment
+from study_assistant.ui.chat_view import ChatView, markdown_fragment, timing_line
 
 pytestmark = pytest.mark.ui
+
+
+def test_timing_line_skips_missing_numbers():
+    assert timing_line({}) == ""
+    assert timing_line({"first_token_ms": 1000}) == "token đầu 1.0s"
+    assert "tổng" not in timing_line({"first_token_ms": 1000})
 
 
 def test_markdown_becomes_html():

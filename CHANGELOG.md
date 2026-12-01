@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: hiện thời gian câu trả lời
+
+Token vẫn nối dần vào khung chat. Khi xong, dòng `token đầu … · tổng …` hiện dưới câu. Hủy vẫn dừng sinh và không ghi lịch sử.
+
 ### 01/12/2026: một khung chat
 
 Câu trả lời chỉ nằm trong khung hội thoại (bong bóng, Markdown). Không còn ô riêng phía dưới. Trích dẫn và PDF vẫn ở dưới khung đó.

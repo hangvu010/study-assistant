@@ -47,7 +47,7 @@ def test_text_areas_wrap(window):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QTextEdit
 
-    for widget in (window.history, window.citations, window.documents):
+    for widget in (window.citations, window.documents):
         assert widget.wordWrap()
         assert widget.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
     assert window.answer_view.lineWrapMode() == QTextEdit.LineWrapMode.WidgetWidth

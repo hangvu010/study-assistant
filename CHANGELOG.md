@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: một khung chat
+
+Câu trả lời chỉ nằm trong khung hội thoại (bong bóng, Markdown). Không còn ô riêng phía dưới. Trích dẫn và PDF vẫn ở dưới khung đó.
+
 ### 01/12/2026: nhãn trích dẫn ngắn
 
 Danh sách hiện `tên-file · trang N`, `slide N`, hoặc mục/đoạn DOCX. Không còn tiêu đề dài và chữ "document". Mã chunk chỉ trong tooltip.

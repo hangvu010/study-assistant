@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
-    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -26,10 +25,11 @@ from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
 from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
+from study_assistant.ui.chat_view import ChatView
 from study_assistant.ui.labels import citation_caption, citation_tip
 from study_assistant.ui.pdf_pane import PdfPane
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
-from study_assistant.ui.wrapping import WrappingList, wrap_text_edit
+from study_assistant.ui.wrapping import WrappingList
 
 
 class MainWindow(QMainWindow):
@@ -43,6 +43,7 @@ class MainWindow(QMainWindow):
         self.resize(1100, 720)
         self.conn = db.connect(db_path or config.db_path())  # kết nối riêng cho luồng UI (chỉ đọc)
         self._db_path = db_path or config.db_path()
+        self._streaming = False
 
         # --- Cột trái: notebook và tài liệu ---
         self.notebook_box = QComboBox()
@@ -59,9 +60,9 @@ class MainWindow(QMainWindow):
         self.question.setPlaceholderText("Nhập câu hỏi về tài liệu trong notebook...")
         self.ask_btn = QPushButton("Hỏi")
         self.cancel_btn = QPushButton("Hủy")
-        self.history = WrappingList()
-        self.answer_view = QTextBrowser()
-        wrap_text_edit(self.answer_view)
+        self.chat = ChatView()
+        # Test cũ đọc answer_view. Cùng một khung, không có ô trả lời thứ hai.
+        self.answer_view = self.chat
         self.citations = WrappingList()
         self.pdf_pane = PdfPane()
         self.status = QLabel("Sẵn sàng.")
@@ -72,9 +73,8 @@ class MainWindow(QMainWindow):
         ask_row.addWidget(self.cancel_btn)
         right = QVBoxLayout()
         right.addWidget(QLabel("Hội thoại"))
-        right.addWidget(self.history, 2)
+        right.addWidget(self.chat, 4)
         right.addLayout(ask_row)
-        right.addWidget(self.answer_view, 2)
         right.addWidget(QLabel("Trích dẫn"))
         right.addWidget(self.citations, 1)
         right.addWidget(self.pdf_pane, 3)
@@ -166,8 +166,9 @@ class MainWindow(QMainWindow):
         q = self.question.text().strip()
         if not q or self.current_notebook() is None:
             return
-        self.answer_view.clear()
+        self.chat.begin_user(q)
         self.citations.clear()
+        self._streaming = True
         self.status.setText("Đang tìm và trả lời...")
         self.ask_btn.setEnabled(False)
         self.ask_requested.emit(self.current_notebook(), q)
@@ -186,10 +187,17 @@ class MainWindow(QMainWindow):
         self.status.setText(f"{pct}% {message}")
 
     def _on_token(self, text: str):
-        self.answer_view.insertPlainText(text)  # hiện từng chữ khi LLM đang viết
+        self.chat.append_token(text)
 
     def _on_answer(self, answer):
-        self.answer_view.setPlainText(answer.text)  # thay bằng bản đã kiểm tra trích dẫn
+        self._streaming = False
+        rows = []
+        if self.current_notebook() is not None and not answer.stats.get("cancelled"):
+            rows = db.list_messages(self.conn, self.current_notebook())
+        if rows:
+            self.chat.load_rows(rows)
+        else:
+            self.chat.finish_assistant(answer.text)
         self._fill_citations(answer.citations)
         if answer.stats.get("cancelled"):
             self.status.setText("Đã hủy câu hỏi.")
@@ -199,7 +207,6 @@ class MainWindow(QMainWindow):
             self.status.setText(("Từ chối: không đủ bằng chứng. " if answer.refused else "")
                                 + (f"{warn} " if warn else "")
                                 + (f"({took / 1000:.1f} giây)" if took else ""))
-            self._reload_history()
         self.ask_btn.setEnabled(True)
 
     def _on_ingest_done(self, result: dict):
@@ -247,17 +254,11 @@ class MainWindow(QMainWindow):
         item.setData(Qt.ItemDataRole.UserRole + 2, quote)
 
     def _reload_history(self) -> None:
-        self.history.clear()
-        if self.current_notebook() is None:
+        if self._streaming or self.current_notebook() is None:
             return
         rows = db.list_messages(self.conn, self.current_notebook())
-        for row in rows:
-            who = "Bạn" if row["role"] == "user" else "Trợ lý"
-            text = " ".join(row["content"].split())
-            if len(text) > 180:
-                text = text[:180] + "…"
-            self.history.add_wrapped(f"{who}: {text}")
-        # Sau khi mở lại sổ, bấm được trích dẫn của câu gần nhất.
+        self.chat.load_rows(rows)
+        self.citations.clear()
         for row in reversed(rows):
             if row["role"] == "assistant" and row["citations_json"] not in ("", "[]"):
                 self.citations.clear()

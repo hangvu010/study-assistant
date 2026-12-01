@@ -4,7 +4,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 
 ## Đã xong
 
-- A1. Xuống dòng mọi vùng chữ (lịch sử, trích dẫn, tài liệu, câu trả lời, ghi chú PDF). Thanh ngang tắt.
+- A1. Xuống dòng mọi vùng chữ. Commit `4e407bf`.
 
 ## Đang làm
 

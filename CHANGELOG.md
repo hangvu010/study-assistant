@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: tóm tắt và ba câu gợi ý
+
+Sau khi nạp tài liệu, worker viết tóm tắt và ba câu hỏi, lưu trong `document_briefs`. Lần nạp sau đọc cache. Bấm một câu là hỏi câu đó. JSON hỏng được thử lại một lần.
+
 ### 01/12/2026: hiện thời gian câu trả lời
 
 Token vẫn nối dần vào khung chat. Khi xong, dòng `token đầu … · tổng …` hiện dưới câu. Hủy vẫn dừng sinh và không ghi lịch sử.

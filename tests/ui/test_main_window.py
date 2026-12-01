@@ -57,6 +57,16 @@ def test_text_areas_wrap(window):
     assert label.wordWrap()
 
 
+def test_suggestion_button_asks_that_question(window):
+    window._show_brief({
+        "summary": "Ngăn xếp là LIFO.",
+        "questions": ["LIFO là gì?", "Push làm gì?", "Pop làm gì?"],
+    })
+    assert window.summary_label.text().startswith("Ngăn xếp")
+    window.suggest_buttons[0].click()
+    assert window.question.text() == "LIFO là gì?"
+
+
 def test_window_opens_with_notebook(window):
     assert window.notebook_box.count() == 1
     assert window.notebook_box.currentText() == "Cấu trúc dữ liệu"

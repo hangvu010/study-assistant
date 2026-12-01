@@ -16,6 +16,7 @@ from study_assistant.ingest.service import ingest_file
 from study_assistant.llm.warmup import warm_llm
 from study_assistant.retrieval.pipeline import RAGPipeline
 from study_assistant.storage import db
+from study_assistant.study.brief import summarize_document
 
 
 class IngestWorker(QObject):
@@ -58,6 +59,7 @@ class AskWorker(QObject):
     answer_ready = Signal(object)
     failed = Signal(str)
     warmup_done = Signal(str)
+    brief_ready = Signal(object)
 
     def __init__(self, db_path=None, models: ModelManager | None = None, pipeline_factory=None):
         super().__init__()
@@ -82,6 +84,20 @@ class AskWorker(QObject):
             self.warmup_done.emit(warm_llm(self._models))
         except Exception as exc:  # noqa: BLE001 - thiếu model không được làm sập cửa sổ
             self.warmup_done.emit(f"Không khởi động được mô hình: {exc}")
+
+    @Slot(int)
+    def summarize(self, document_id: int):
+        # Cùng luồng với ask để Llama không bị gọi từ luồng nạp.
+        try:
+            def complete(prompt: str) -> str:
+                text, _stats = self._models.get_llm().generate(prompt, max_tokens=400)
+                return text
+
+            with self._models.hold():
+                brief = summarize_document(self._connection(), document_id, complete)
+            self.brief_ready.emit(brief or {"summary": "", "questions": []})
+        except Exception as exc:  # noqa: BLE001
+            self.brief_ready.emit({"summary": "", "questions": [], "error": str(exc)})
 
     @Slot(int, str)
     def ask(self, notebook_id: int, question: str):

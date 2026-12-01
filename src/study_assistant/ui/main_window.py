@@ -36,6 +36,7 @@ class MainWindow(QMainWindow):
     ingest_requested = Signal(int, str)
     ask_requested = Signal(int, str)
     warmup_requested = Signal()
+    summarize_requested = Signal(int)
 
     def __init__(self, worker: BackendWorker | None = None, db_path=None, warmup: bool = True):
         super().__init__()
@@ -64,6 +65,14 @@ class MainWindow(QMainWindow):
         # Test cũ đọc answer_view. Cùng một khung, không có ô trả lời thứ hai.
         self.answer_view = self.chat
         self.citations = WrappingList()
+        self.summary_label = QLabel("")
+        self.summary_label.setWordWrap(True)
+        self.suggest_buttons = []
+        for _index in range(3):
+            button = QPushButton()
+            button.hide()
+            button.setStyleSheet("text-align: left;")
+            self.suggest_buttons.append(button)
         self.pdf_pane = PdfPane()
         self.status = QLabel("Sẵn sàng.")
         self.status.setWordWrap(True)
@@ -74,6 +83,9 @@ class MainWindow(QMainWindow):
         right = QVBoxLayout()
         right.addWidget(QLabel("Hội thoại"))
         right.addWidget(self.chat, 4)
+        right.addWidget(self.summary_label)
+        for button in self.suggest_buttons:
+            right.addWidget(button)
         right.addLayout(ask_row)
         right.addWidget(QLabel("Trích dẫn"))
         right.addWidget(self.citations, 1)
@@ -139,6 +151,11 @@ class MainWindow(QMainWindow):
             self.ask_worker.failed.connect(self._on_failed)
         self.ask_worker.token.connect(self._on_token)
         self.ask_worker.answer_ready.connect(self._on_answer)
+        if hasattr(self.ask_worker, "brief_ready"):
+            self.summarize_requested.connect(self.ask_worker.summarize)
+            self.ask_worker.brief_ready.connect(self._show_brief)
+        for index, button in enumerate(self.suggest_buttons):
+            button.clicked.connect(lambda _checked=False, n=index: self._ask_suggestion(n))
 
     # ---------- Hành động của người dùng ----------
     def current_notebook(self) -> int | None:
@@ -161,6 +178,21 @@ class MainWindow(QMainWindow):
             self.add_pdf_btn.setEnabled(False)
             self.status.setText("Đang nạp tài liệu...")
             self.ingest_requested.emit(self.current_notebook(), path)
+
+    def _show_brief(self, brief: dict):
+        questions = brief.get("questions") or []
+        self.summary_label.setText(brief.get("summary") or "")
+        for index, button in enumerate(self.suggest_buttons):
+            if index < len(questions) and questions[index]:
+                button.setText(questions[index])
+                button.show()
+            else:
+                button.hide()
+
+    def _ask_suggestion(self, index: int):
+        button = self.suggest_buttons[index]
+        self.question.setText(button.text())
+        self._ask()
 
     def _ask(self):
         q = self.question.text().strip()
@@ -227,6 +259,10 @@ class MainWindow(QMainWindow):
             self.status.setText(f"Đã nạp {result['pages']} {unit}, {result['chunks']} đoạn.")
         self._refresh_documents()
         self.add_pdf_btn.setEnabled(True)
+        document_id = result.get("document_id")
+        if document_id and not result.get("cancelled") and not result.get("skipped"):
+            self.summary_label.setText("Đang viết tóm tắt...")
+            self.summarize_requested.emit(int(document_id))
 
     def _on_failed(self, message: str):
         self.status.setText(message)

@@ -43,6 +43,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
         CREATE INDEX IF NOT EXISTS idx_messages_notebook ON messages(notebook_id);
+        CREATE TABLE IF NOT EXISTS document_briefs (
+            document_id INTEGER PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+            summary TEXT NOT NULL,
+            questions_json TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
         """
     )
     conn.commit()
@@ -150,6 +156,35 @@ def list_messages(conn, notebook_id: int) -> list[sqlite3.Row]:
         " WHERE notebook_id = ? ORDER BY id",
         (notebook_id,),
     ).fetchall()
+
+
+def chunk_texts(conn, document_id: int, limit: int = 6) -> list[str]:
+    rows = conn.execute(
+        "SELECT text FROM chunks WHERE document_id = ? ORDER BY ord LIMIT ?",
+        (document_id, limit),
+    ).fetchall()
+    return [row["text"] for row in rows]
+
+
+def get_brief(conn, document_id: int) -> dict | None:
+    row = conn.execute(
+        "SELECT summary, questions_json FROM document_briefs WHERE document_id = ?",
+        (document_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {"summary": row["summary"], "questions": json.loads(row["questions_json"])}
+
+
+def save_brief(conn, document_id: int, summary: str, questions: list[str]) -> None:
+    payload = json.dumps(questions, ensure_ascii=False)
+    conn.execute(
+        "INSERT INTO document_briefs(document_id, summary, questions_json) VALUES (?, ?, ?)"
+        " ON CONFLICT(document_id) DO UPDATE SET summary = excluded.summary,"
+        " questions_json = excluded.questions_json",
+        (document_id, summary, payload),
+    )
+    conn.commit()
 
 
 def count_chunks(conn, notebook_id: int) -> int:

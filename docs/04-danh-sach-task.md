@@ -6,23 +6,23 @@ Tuần: **W1** 19–25/11 · **W2** 26/11–2/12 · **W3** 3–9/12 · **W4** 10
 
 Mỗi task chỉ tính là xong khi: có test như cột "Bằng chứng hoàn thành" và test đó chạy xanh, README/CHANGELOG được cập nhật nếu thay đổi cách chạy, và có báo cáo ngắn (file đã sửa, cách chạy, kết quả test thực tế, lỗi còn lại, task tiếp theo).
 
-## Tiến độ thực tế (cập nhật 25/11/2026)
+## Tiến độ thực tế (cập nhật 01/12/2026)
 
-Trợ lý đã dựng phần lõi P0 để Vũ Hà có bản chạy được và học bằng cách dựng lại từng module. "Xanh trên box" = test chạy qua trên máy Linux của trợ lý (CPU); **chưa** có task nào được xác nhận trên Windows của Vũ Hà.
+Đã có số đo trên Windows 11 của Vũ Hà (i5-11400H, GTX 1650 Max-Q, 8 GB). Bản GPU dùng Vulkan, không dùng CUDA. "Xanh trên box" vẫn là máy Linux CPU của trợ lý.
 
 | Task | Trạng thái | Ghi chú |
 |---|---|---|
-| T01 | Một phần | `scripts/check_env.py` có, 11/11 OK trên box (Python 3.12). Chưa chạy trên Windows, chưa kiểm tra driver/VRAM |
+| T01 | Một phần | `check_env.py` in cả thiết bị LLM (GPU rời hoặc CPU). Windows đã chạy được app; ảnh chụp `docs/env/` vẫn do Vũ Hà lưu |
 | T02 | Xong (box) | `pyproject.toml`, markers, `.gitignore`, `ruff check` sạch |
 | T03 | Một phần | Cửa sổ tối giản 2 cột (notebook + tài liệu / hỏi đáp), 1 QThread. Chưa có kéo thả, chưa 3 cột |
 | T04 | Một phần | Bảng notebooks, documents, chunks, chunks_fts + trigger. Chưa có bảng chat, models, vector_indexes |
 | T05–T07 | Xong (box) | Có test: loader, NFC, header/footer, chunker, FTS5 giữ dấu, ký tự đặc biệt |
 | T08 | Một phần | `ingest/service.py` + worker; bỏ qua file trùng; chưa có nút huỷ |
 | T09 | Xong (box) | e5-small CPU + FAISS (1 file/notebook); test lưu/nạp, đường dẫn có dấu |
-| T10 | Một phần | `llm/engine.py` chạy bản **CPU** trên box. Chưa thử CUDA/Vulkan, chưa có `bench_llm.py` |
+| T10 | Xong phần chọn backend | Vulkan là bản GPU. CUDA bỏ. CPU và Vulkan đều 10/10 trang, 3/3 từ chối trên Windows. Chưa có `pytest -m "model and gpu"` trên card |
 | T11–T13 | Xong (box) | RRF, ngữ cảnh theo ngân sách token Qwen, kiểm tra trích dẫn, từ chối 2 lớp |
-| T14 | Chưa | Chưa bấm trích dẫn mở trang, chưa lưu lịch sử chat |
-| T15 | Xanh trên box | `test_mvp.py`: 10/10 trích đúng trang, 3/3 từ chối (PDF mẫu tự viết). Cần chạy lại trên Windows |
+| T14 | Một phần | Đã bấm trích dẫn mở `QPdfView`, đã có lịch sử chat. Chưa kiểm bấm trang trên Windows |
+| T15 | Xanh trên box và trên Windows | CPU và Vulkan của Vũ Hà đều 10/10 trang, 3/3 từ chối. File trong `eval/results/mvp_VuNguyenHa_win11_*.json` |
 | T16 | Chưa | |
 
 ## Tuần 1 (19–25/11): môi trường, khung app, đọc PDF

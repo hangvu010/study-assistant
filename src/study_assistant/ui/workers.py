@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
 from study_assistant.ingest.service import ingest_file
+from study_assistant.llm.warmup import warm_llm
 from study_assistant.retrieval.pipeline import RAGPipeline
 from study_assistant.storage import db
 
@@ -56,6 +57,7 @@ class AskWorker(QObject):
     token = Signal(str)
     answer_ready = Signal(object)
     failed = Signal(str)
+    warmup_done = Signal(str)
 
     def __init__(self, db_path=None, models: ModelManager | None = None, pipeline_factory=None):
         super().__init__()
@@ -72,6 +74,14 @@ class AskWorker(QObject):
         if self._conn is None:
             self._conn = db.connect(self._db_path)
         return self._conn
+
+    @Slot()
+    def warmup(self):
+        # Cùng luồng với ask(): llama.cpp không an toàn nếu khởi động ở luồng khác.
+        try:
+            self.warmup_done.emit(warm_llm(self._models))
+        except Exception as exc:  # noqa: BLE001 - thiếu model không được làm sập cửa sổ
+            self.warmup_done.emit(f"Không khởi động được mô hình: {exc}")
 
     @Slot(int, str)
     def ask(self, notebook_id: int, question: str):

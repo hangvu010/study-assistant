@@ -10,7 +10,7 @@ Mọi con số [Ước tính] sẽ được thay bằng số đo thật ở T01,
 
 | Mã | Rủi ro | Khả năng | Ảnh hưởng | Hướng xử lý chính |
 |---|---|---|---|---|
-| R01 | llama-cpp-python bản CUDA không nạp được trên Windows vì thiếu DLL CUDA | Cao | Cao | Cài CUDA runtime, hoặc dùng bản Vulkan; có đường lui CPU |
+| R01 | ~~llama-cpp-python bản CUDA không nạp được trên Windows vì thiếu DLL CUDA~~ **ĐÃ ĐÓNG 01/12** | – | – | Dùng Vulkan. Số đo Windows nằm ở `eval/results/mvp_VuNguyenHa_win11_*.json` |
 | R02 | Qwen3-4B Q4 không vừa hết 4 GB VRAM ở ctx 4096 | Trung bình | Trung bình | Đẩy một phần layer lên GPU, KV cache q8_0, hoặc ctx 3072 khi so sánh |
 | R03 | RAM 8 GB không đủ khi nhiều thành phần cùng chạy | Trung bình | Cao | Ngân sách RAM, ModelManager, embedding chạy CPU, model lớn chỉ trong script |
 | R04 | FTS5 cấu hình mặc định làm hỏng tìm kiếm tiếng Việt | Cao nếu để mặc định | Cao | `remove_diacritics 0 tokenchars '_'` |
@@ -28,7 +28,31 @@ Mọi con số [Ước tính] sẽ được thay bằng số đo thật ở T01,
 
 ---
 
-## R01. llama-cpp-python trên Windows: wheel CUDA và đường lui CPU
+## R01. llama-cpp-python trên Windows: bỏ CUDA, dùng Vulkan
+
+**Đã đóng 01/12/2026 [Đo trên máy Vũ Hà].** Không cài `requirements/gpu-cuda.txt`.
+
+Số đo cổng MVP, llama-cpp-python 0.3.36, cùng PDF mẫu và 13 câu:
+
+| | CPU | Vulkan |
+|---|---|---|
+| File | `eval/results/mvp_VuNguyenHa_win11_cpu.json` | `eval/results/mvp_VuNguyenHa_win11_vulkan.json` |
+| Trung vị thời gian câu | 15,1 giây | 2,2 giây |
+| Trung vị tới token đầu | 10,2 giây | 1,26 giây |
+| RAM đỉnh | 2167 MB | 1524 MB |
+| Trang đúng / từ chối đúng | 10/10 và 3/3 | 10/10 và 3/3 |
+
+Câu Vulkan đầu sinh mất 11,2 giây (`total_ms` của `q01`); các câu sau 1,2–5,6 giây. App khởi động model ngầm lúc mở cửa sổ để giảm khoản đó.
+
+ggml-vulkan trên máy này thấy hai thiết bị: 0 = Intel UHD (`uma: 1`), 1 = GTX 1650 Max-Q (`uma: 0`). App lọc bằng `GGML_VK_VISIBLE_DEVICES` để chỉ để GPU rời. `SA_VK_DEVICE=cpu` hoặc lỗi lúc đẩy layer thì chạy `n_gpu_layers=0` trong cùng bản Vulkan. Nếu chính DLL Vulkan không nạp được, gỡ và cài `requirements/cpu.txt`.
+
+**Vì sao không dùng CUDA [Đã kiểm chứng, phần wheel vẫn đúng]:**
+- Wheel `cu125` không kèm `cudart64_12.dll`, `cublas64_12.dll`, `cublasLt64_12.dll`. `ggml.dll` móc thẳng `ggml-cuda.dll`, nên thiếu DLL là **cả thư viện không nạp**, kể cả `n_gpu_layers=0`. Không có đường lui CPU trong cùng bản cài.
+- Wheel Vulkan chỉ cần `vulkan-1.dll` do driver GPU cài sẵn, và trên GTX 1650 đã nhanh hơn CPU.
+
+Phần dưới đây là ghi chép lúc còn phân vân CUDA với Vulkan. Giữ để biết nguồn, không phải hướng cài nữa.
+
+### Ghi chép cũ (trước 01/12)
 
 **Hiện trạng [Đã kiểm chứng]:**
 - PyPI chỉ có mã nguồn của llama-cpp-python 0.3.37 (phát hành 15/11/2026), không có wheel. Nếu `pip install llama-cpp-python` thường, máy sẽ phải tự biên dịch bằng Visual Studio + CMake (và CUDA Toolkit nếu muốn GPU). Việc này rất dễ lỗi trên Windows.
@@ -45,11 +69,10 @@ Mọi con số [Ước tính] sẽ được thay bằng số đo thật ở T01,
 - Driver: CUDA 12.5 tương ứng driver Windows ≥ 555.85; theo cơ chế tương thích minor version, ứng dụng CUDA 12.x chạy được với driver ≥ 525. CUDA 13.x cần driver ≥ 580.
 - Lỗi thường gặp trên Windows là `RuntimeError: Failed to load shared library ...llama.dll ... (or one of its dependencies)`. Issue #1150 và #1280 trên GitHub cho thấy nguyên nhân hay gặp nhất là thiếu CUDA Toolkit.
 
-**Hướng xử lý:**
-1. T10 thử cả hai: (a) `cu125` + CUDA Runtime 12.x, (b) `vulkan`. Đo tok/s và VRAM của cả hai bằng `bench_llm.py`. **Chưa có số đo nào so sánh CUDA với Vulkan trên GTX 1650**, nên chọn dựa trên kết quả đo.
-2. Gợi ý cho bản đóng gói: nếu tốc độ Vulkan không kém nhiều thì dùng Vulkan, vì exe nhẹ hơn khoảng 1 GB và không cần cài CUDA. Đây là chọn **bản dựng** của cùng llama.cpp, không phải đổi công nghệ lõi.
-3. Đường lui CPU: `LLMEngine` bắt lỗi nạp thư viện và hiện hướng dẫn. Bản exe có thể kèm thêm một bản CPU của `llama_cpp` trong thư mục riêng và chọn lúc khởi động (làm ở T30 nếu kịp).
-4. `check_env.py` kiểm tra trước sự có mặt của `cudart64_12.dll`/`vulkan-1.dll` và VC++ runtime.
+**Hướng xử lý (đã chốt):**
+1. Cài `requirements/gpu-vulkan.txt`. Không cài CUDA.
+2. `check_env.py` in thiết bị LLM sẽ dùng (GPU rời nếu có).
+3. Đường lui: `SA_VK_DEVICE=cpu`, hoặc gỡ Vulkan rồi cài `requirements/cpu.txt` khi DLL không nạp.
 
 **Hiệu năng CPU [Đo trên box]:** Qwen3-1.7B Q4_K_M, ctx 4096, 6 luồng: xử lý prompt khoảng 196 token/s, sinh khoảng 27,6 token/s, RSS 2,25 GB. CPU i5-11400H khác Xeon của box, nên chỉ coi đây là bằng chứng "CPU chạy được", không dùng cho báo cáo.
 

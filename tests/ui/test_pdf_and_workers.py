@@ -20,7 +20,7 @@ def test_pdf_pane_opens_requested_page(qtbot, sample_pdf):
 
 
 def test_default_window_uses_two_workers(qtbot, tmp_path):
-    window = MainWindow(db_path=tmp_path / "app.db")
+    window = MainWindow(db_path=tmp_path / "app.db", warmup=False)
     qtbot.addWidget(window)
     assert isinstance(window.ingest_worker, IngestWorker)
     assert isinstance(window.ask_worker, AskWorker)

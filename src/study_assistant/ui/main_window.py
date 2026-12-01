@@ -34,8 +34,9 @@ from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
 class MainWindow(QMainWindow):
     ingest_requested = Signal(int, str)
     ask_requested = Signal(int, str)
+    warmup_requested = Signal()
 
-    def __init__(self, worker: BackendWorker | None = None, db_path=None):
+    def __init__(self, worker: BackendWorker | None = None, db_path=None, warmup: bool = True):
         super().__init__()
         self.setWindowTitle("Trợ lý học tập (MVP)")
         self.resize(1100, 720)
@@ -108,6 +109,12 @@ class MainWindow(QMainWindow):
         self.worker = self.ask_worker
 
         self._wire_workers()
+        if self._models is not None and warmup:
+            # Khởi động model trên luồng hỏi, không trên luồng vẽ cửa sổ.
+            self.warmup_requested.connect(self.ask_worker.warmup)
+            self.ask_worker.warmup_done.connect(self._on_warmup)
+            self.status.setText("Đang khởi động mô hình...")
+            self.warmup_requested.emit()
         self.new_notebook_btn.clicked.connect(self._new_notebook)
         self.add_pdf_btn.clicked.connect(self._add_pdf)
         self.ask_btn.clicked.connect(self._ask)
@@ -169,6 +176,9 @@ class MainWindow(QMainWindow):
         self.status.setText("Đang hủy...")
 
     # ---------- Nhận kết quả từ luồng nền ----------
+    def _on_warmup(self, message: str):
+        self.status.setText(message)
+
     def _on_progress(self, pct: int, message: str):
         self.status.setText(f"{pct}% {message}")
 

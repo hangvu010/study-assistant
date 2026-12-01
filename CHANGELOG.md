@@ -4,6 +4,23 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: Vulkan là bản GPU mặc định, đo trên Windows 11 của Vũ Hà
+
+Máy: `VuNguyenHa`, Windows 11, i5-11400H, GTX 1650 Max-Q 4 GB, RAM 8 GB, llama-cpp-python 0.3.36. File gốc để nguyên trong `eval/results/`.
+
+| Bản | Trung vị thời gian câu (10 câu có đáp án) | Trung vị tới token đầu | RAM đỉnh | Trang | Từ chối |
+|---|---|---|---|---|---|
+| CPU | 15,1 giây (`wall_ms` trung vị 15088,5) | 10,2 giây | 2167 MB | 10/10 | 3/3 |
+| Vulkan | 2,2 giây (`wall_ms` trung vị 2163,5) | 1,26 giây | 1524 MB | 10/10 | 3/3 |
+
+Câu Vulkan đầu (`q01`): `total_ms` 11172 (khoảng 11,2 giây sinh chữ, gồm khởi động), `wall_ms` 21794 vì còn nạp model. Các câu sau từ 1,2 đến 5,6 giây. ggml-vulkan thấy 2 thiết bị: 0 = Intel UHD (`uma: 1`), 1 = NVIDIA GTX 1650 Max-Q (`uma: 0`).
+
+#### Quyết định
+- Bản GPU mặc định là **Vulkan**. Bản CUDA bỏ: wheel không kèm DLL CUDA nên thiếu `cudart`/`cublas` là không nạp được cả thư viện, trong khi Vulkan đã nhanh hơn CPU khoảng 7 lần trên chính máy này.
+- App đặt `GGML_VK_VISIBLE_DEVICES` bằng chỉ số GPU rời trước `llama_backend_init()`. `main_gpu` không dùng vì split theo layer thì llama.cpp bỏ qua tham số đó. Ép card bằng `SA_VK_DEVICE` (số hoặc `cpu`).
+- Hết Vulkan hoặc nạp GPU lỗi thì `n_gpu_layers=0`, app vẫn chạy CPU.
+- Mở cửa sổ thì luồng hỏi sinh 1 token ngầm, qua `ModelManager`, để câu đầu không trả tiền khởi động.
+
 ### 01/12/2026: các mục P0 còn lại, trên đúng mã MVP
 
 Mã gốc trong zip là nguồn. Các mục dưới đây gắn lên layout `src/study_assistant`, không viết lại pipeline.

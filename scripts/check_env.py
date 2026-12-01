@@ -83,6 +83,11 @@ def gpu_report(runner=None) -> str:
     return "; ".join(lines)
 
 
+def llm_device():
+    from study_assistant.llm.gpu_plan import describe_plan, resolve_runtime_plan
+    return describe_plan(resolve_runtime_plan())
+
+
 def file_exists(path: Path):
     def inner():
         if not path.exists():
@@ -107,6 +112,7 @@ if __name__ == "__main__":
         check("Model LLM", file_exists(config.LLM_PATH)),
         check("Model embedding", file_exists(config.EMBEDDING_DIR / "model.safetensors")),
         check("GPU", gpu_report),
+        check("Thiết bị LLM", llm_device),
     ]
     print(f"\n{sum(results)}/{len(results)} mục OK")
     sys.exit(0 if all(results) else 1)

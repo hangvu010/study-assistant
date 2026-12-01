@@ -1,5 +1,6 @@
-# llama-cpp-python bản CUDA 12.5. Cần driver NVIDIA mới và các DLL CUDA runtime
-# (cudart64_12.dll, cublas64_12.dll, cublasLt64_12.dll) vì wheel KHÔNG đóng kèm. Xem docs/05-rui-ro.md.
+# KHÔNG CÀI. Bản CUDA đã bỏ ngày 01/12/2026: wheel không kèm DLL CUDA nên thiếu
+# cudart/cublas là không nạp được cả thư viện, và Vulkan trên GTX 1650 đã nhanh hơn CPU.
+# Giữ file để biết vì sao không dùng. Xem docs/05-rui-ro.md mục R01.
 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu125
 --only-binary llama-cpp-python
 llama-cpp-python==0.3.36

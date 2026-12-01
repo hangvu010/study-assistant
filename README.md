@@ -4,7 +4,7 @@
 
 Đồ án môn *Phát triển phần mềm ứng dụng trên nền tảng desktop*. Hạn nộp dự kiến: 15/12/2026.
 
-> **Trạng thái (01/12/2026): MVP gốc cộng các mục P0 tiếp theo, đã chạy test trên máy Linux `cursor` (CPU, không có nvidia-smi).** Chưa chạy trên Windows 11 của Vũ Hà. Đã có PDF, DOCX, PPTX, bấm trích dẫn PDF mở đúng trang (`QPdfView`), lịch sử chat trong SQLite, hai luồng nạp/hỏi và nút Hủy. TXT/MD vẫn chưa.
+> **Trạng thái (01/12/2026): bản GPU khuyến nghị là Vulkan, không phải CUDA.** Đã đo trên Windows 11 của Vũ Hà (i5-11400H, GTX 1650 Max-Q, 8 GB RAM): Vulkan trung vị khoảng 2 giây/câu, CPU khoảng 15 giây. App tự chọn GPU rời (không phải Intel UHD) và khởi động model ngầm lúc mở cửa sổ.
 
 ![Giao diện MVP chạy trên máy box](docs/img/mvp-ui-box.png)
 
@@ -22,10 +22,10 @@ python -m venv .venv          # "python --version" phải ra 3.12.x
 python -m pip install --upgrade pip
 pip install -r requirements/base.txt -r requirements/dev.txt
 
-# 3. Cài llama-cpp-python: bắt đầu bằng bản CPU cho chắc chạy được
-pip install -r requirements/cpu.txt
-#    Khi muốn dùng GPU, gỡ bản CPU rồi thử Vulkan (nhẹ) hoặc CUDA (cần thêm DLL CUDA, xem docs/05-rui-ro.md):
-#    pip uninstall -y llama-cpp-python ; pip install -r requirements/gpu-vulkan.txt
+# 3. Cài llama-cpp-python bản Vulkan (khuyến nghị trên máy có GTX 1650)
+pip install -r requirements/gpu-vulkan.txt
+#    Nếu vulkan-1.dll lỗi hoặc máy không có GPU, gỡ rồi cài bản CPU:
+#    pip uninstall -y llama-cpp-python ; pip install -r requirements/cpu.txt
 
 # 4. Cài chính dự án ở chế độ "editable" để import được study_assistant
 pip install -e .
@@ -51,6 +51,8 @@ python -m study_assistant.cli list
 ```
 
 Dữ liệu (SQLite, FAISS) nằm ở `data/`, model ở `models/`. Đổi chỗ bằng biến môi trường `SA_DATA_DIR`, `SA_MODELS_DIR`. Chạy offline hoàn toàn sau bước tải model (đặt thêm `$env:HF_HUB_OFFLINE=1` để chắc chắn không gọi mạng).
+
+Máy có cả Intel UHD và GTX 1650. App đặt `GGML_VK_VISIBLE_DEVICES` thành chỉ số GPU rời (`uma: 0`) trước khi nạp model. Muốn ép một card: `$env:SA_VK_DEVICE="1"`. Muốn chạy CPU dù đã cài Vulkan: `$env:SA_VK_DEVICE="cpu"`. `python scripts/check_env.py` in card sẽ được dùng. Lúc mở cửa sổ, model sinh một token ngầm để câu hỏi đầu không chờ khởi động shader.
 
 ## Test
 

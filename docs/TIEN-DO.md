@@ -11,20 +11,15 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - B2. Tóm tắt và ba câu gợi ý, cache SQLite. Commit `3776ed0`.
 - B3. Tô đoạn trích trên bản sao PDF, file gốc không đổi. Commit `02ae3e4`.
 - B4. Quiz và flashcard, bỏ mục không bám chunk, lưu SQLite. Commit `971c948`.
+- B5. Nút sáng/tối, nhớ trong QSettings. Commit ghi ở lần đẩy này.
 
 ## Đang làm
 
-- B5. Nút chuyển giao diện sáng / tối. Không bắt buộc cho bài bảo vệ. Mặc định vẫn sáng.
+- Không có. A1 đến B5 đã nằm trên `main`.
 
-## Bước tiếp của B5
+## Bước tiếp
 
-1. `ui/theme.py` hai chuỗi QSS ngắn: nền, chữ, nút, ô nhập. Không đụng logic.
-2. `MainWindow` nút "Sáng/Tối". `apply_theme(app, name)` và nhớ lựa chọn trong `QSettings` tổ chức `study-assistant`.
-3. Test: sau `apply_theme(window, "dark")` thì `window.styleSheet()` có màu nền tối. Bấm nút đổi sang stylesheet còn lại.
-4. `pytest tests/ui/test_theme.py`.
-
-## Chưa làm
-- Không còn mục trong danh sách A1–B5.
+- Không có việc dở trong danh sách này. Lần chạy sau chỉ cần `git pull` rồi đọc mục lỗi đã biết.
 
 ## Lỗi đã biết
 

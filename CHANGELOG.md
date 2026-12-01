@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: giao diện sáng hoặc tối
+
+Nút "Sáng/Tối" đổi màu nền và chữ. Lựa chọn được nhớ bằng QSettings. Mặc định vẫn là nền sáng.
+
 ### 01/12/2026: quiz và flashcard
 
 Tạo quiz bốn lựa chọn hoặc thẻ từ tài liệu đang chọn. Mục không bám chữ trong chunk thì bị loại. Kết quả lưu SQLite. Quiz chấm điểm. Thẻ lật được.

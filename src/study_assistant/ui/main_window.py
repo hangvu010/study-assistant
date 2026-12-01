@@ -29,6 +29,7 @@ from study_assistant.ui.chat_view import ChatView, timing_line
 from study_assistant.ui.labels import citation_caption, citation_tip
 from study_assistant.ui.pdf_pane import PdfPane
 from study_assistant.ui.study_pane import StudyPane
+from study_assistant.ui.theme import apply_theme, saved_theme
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
 from study_assistant.ui.wrapping import WrappingList
 
@@ -83,6 +84,7 @@ class MainWindow(QMainWindow):
         self.pdf_pane = PdfPane()
         self.status = QLabel("Sẵn sàng.")
         self.status.setWordWrap(True)
+        self.theme_btn = QPushButton("Sáng/Tối")
         ask_row = QHBoxLayout()
         ask_row.addWidget(self.question)
         ask_row.addWidget(self.ask_btn)
@@ -98,6 +100,7 @@ class MainWindow(QMainWindow):
         right.addWidget(QLabel("Trích dẫn"))
         right.addWidget(self.citations, 1)
         right.addWidget(self.pdf_pane, 3)
+        right.addWidget(self.theme_btn)
         right.addWidget(self.status)
 
         root = QHBoxLayout()
@@ -145,6 +148,8 @@ class MainWindow(QMainWindow):
         self.documents.itemClicked.connect(self._load_saved_study)
         self.ask_btn.clicked.connect(self._ask)
         self.cancel_btn.clicked.connect(self._cancel)
+        self.theme_btn.clicked.connect(self._toggle_theme)
+        self._theme = apply_theme(self, saved_theme())
         self.question.returnPressed.connect(self._ask)
         self.notebook_box.currentIndexChanged.connect(self._refresh_documents)
         self.citations.itemClicked.connect(self._open_citation)
@@ -250,6 +255,9 @@ class MainWindow(QMainWindow):
         self.status.setText("Đang tìm và trả lời...")
         self.ask_btn.setEnabled(False)
         self.ask_requested.emit(self.current_notebook(), q)
+
+    def _toggle_theme(self):
+        self._theme = apply_theme(self, "light" if self._theme == "dark" else "dark")
 
     def _cancel(self):
         self.ingest_worker.request_cancel()

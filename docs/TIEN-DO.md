@@ -5,7 +5,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 ## Đã xong
 
 - A1. Xuống dòng mọi vùng chữ. Commit `4e407bf`.
-- A2. Nhãn trích dẫn ngắn. Commit ghi ở lần đẩy này.
+- A2. Nhãn trích dẫn ngắn. Commit `418701e`.
 
 ## Đang làm
 

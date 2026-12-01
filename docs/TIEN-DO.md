@@ -9,7 +9,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - A3. Một khung chat Markdown. Commit `a49c292`.
 - B1. Token hiện dần, hủy, thời gian dưới câu. Commit `640db13`.
 - B2. Tóm tắt và ba câu gợi ý, cache SQLite. Commit `3776ed0`.
-- B3. Tô đoạn trích trên bản sao PDF, file gốc không đổi. Commit ghi ở lần đẩy này.
+- B3. Tô đoạn trích trên bản sao PDF, file gốc không đổi. Commit `02ae3e4`.
 
 ## Đang làm
 

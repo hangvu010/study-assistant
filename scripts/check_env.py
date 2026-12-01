@@ -1,10 +1,14 @@
 """Kiểm tra máy đã đủ điều kiện chạy app chưa. Chạy:  python scripts/check_env.py
 
 In ra từng mục OK / LỖI để biết thiếu gì, thay vì đợi app báo lỗi khó hiểu.
+Kèm driver GPU và VRAM trống nếu máy có nvidia-smi. Không có lệnh thì ghi rõ
+là không đo được, không điền cấu hình của máy khác.
 """
 import importlib
 import platform
+import shutil
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
@@ -48,6 +52,37 @@ def llama_backend():
     return f"{llama_cpp.__version__}, hỗ trợ GPU: {'có' if gpu else 'KHÔNG (bản CPU)'}"
 
 
+def gpu_report(runner=None) -> str:
+    """Driver và VRAM trống. runner(argv) -> (mã thoát, stdout, stderr), để test không cần GPU."""
+    if runner is None and shutil.which("nvidia-smi") is None:
+        return "không có nvidia-smi, không đo được driver hay VRAM"
+    if runner is None:
+        def runner(argv):
+            done = subprocess.run(argv, capture_output=True, text=True, check=False)
+            return done.returncode, done.stdout, done.stderr
+    try:
+        code, stdout, stderr = runner([
+            "nvidia-smi",
+            "--query-gpu=name,driver_version,memory.free,memory.total",
+            "--format=csv,noheader,nounits",
+        ])
+    except FileNotFoundError:
+        return "không có nvidia-smi, không đo được driver hay VRAM"
+    if code != 0:
+        detail = stderr.strip() or "nvidia-smi lỗi"
+        return f"không đo được ({detail})"
+    lines = []
+    for raw in stdout.splitlines():
+        cells = [part.strip() for part in raw.split(",")]
+        if len(cells) < 4:
+            continue
+        name, driver, free_mib, total_mib = cells[0], cells[1], cells[2], cells[3]
+        lines.append(f"{name}, driver {driver}, VRAM trống {free_mib} MiB / {total_mib} MiB")
+    if not lines:
+        return "nvidia-smi không in GPU nào"
+    return "; ".join(lines)
+
+
 def file_exists(path: Path):
     def inner():
         if not path.exists():
@@ -71,6 +106,7 @@ if __name__ == "__main__":
         check("llama-cpp-python", llama_backend),
         check("Model LLM", file_exists(config.LLM_PATH)),
         check("Model embedding", file_exists(config.EMBEDDING_DIR / "model.safetensors")),
+        check("GPU", gpu_report),
     ]
     print(f"\n{sum(results)}/{len(results)} mục OK")
     sys.exit(0 if all(results) else 1)

@@ -1,0 +1,38 @@
+{
+  "status": "measured",
+  "machine": {
+    "hostname": "cursor",
+    "platform": "Linux-6.12.113+-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "python": "3.12.3"
+  },
+  "model_path": "/agent/repos/tmp-07c79cdb30bbfa74/models/llm/Qwen3-1.7B-Q4_K_M.gguf",
+  "metrics": {
+    "ttft_s": 0.414,
+    "decode_tok_s": 11.02,
+    "output_tokens": 128,
+    "prompt_tokens": 60,
+    "total_s": 11.939,
+    "rss_before_mb": 14.8,
+    "rss_loaded_mb": 2373.7,
+    "rss_after_close_mb": 123.6,
+    "peak_rss_mb": 2317.6,
+    "vram_free_mib_before": null,
+    "vram_free_mib_after": null,
+    "gpu_driver": null,
+    "gpu_name": null
+  },
+  "raw_stats": {
+    "prompt_tokens": 60,
+    "answer_tokens": 128,
+    "first_token_ms": 414,
+    "total_ms": 11939
+  },
+  "notes": [
+    "ttft_s là first_token_ms của llama-cpp chia 1000.",
+    "decode_tok_s = (answer_tokens - 1) / (total_ms - first_token_ms), đơn vị token/giây.",
+    "rss_loaded_mb đo khi model còn mở. rss_after_close_mb đo sau engine.close().",
+    "peak_rss_mb là ru_maxrss của cả tiến trình, gồm cả phần test đã chạy trước đó nếu có.",
+    "Không có nvidia-smi thì VRAM để null."
+  ]
+}

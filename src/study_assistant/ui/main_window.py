@@ -1,9 +1,11 @@
-"""Cửa sổ chính tối giản cho MVP: chọn notebook, thêm PDF, đặt câu hỏi, xem câu trả lời + trích dẫn.
+"""Cửa sổ chính: notebook, hội thoại, trích dẫn mở được.
 
-Cách luồng UI nói chuyện với luồng nền: UI phát signal (ask_requested) -> Qt chuyển lời gọi
-sang luồng nền -> worker làm xong phát signal (answer_ready) -> Qt chuyển về luồng UI để vẽ.
+Cách luồng UI nói chuyện với luồng nền: UI phát signal -> Qt chuyển lời gọi
+sang luồng nền -> worker làm xong phát signal -> Qt chuyển về luồng UI để vẽ.
 """
-from PySide6.QtCore import QThread, Signal
+import json
+
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -12,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -21,8 +24,11 @@ from PySide6.QtWidgets import (
 )
 
 from study_assistant import config
+from study_assistant.core.model_manager import ModelManager
+from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
-from study_assistant.ui.workers import BackendWorker
+from study_assistant.ui.pdf_pane import PdfPane
+from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
 
 
 class MainWindow(QMainWindow):
@@ -32,34 +38,42 @@ class MainWindow(QMainWindow):
     def __init__(self, worker: BackendWorker | None = None, db_path=None):
         super().__init__()
         self.setWindowTitle("Trợ lý học tập (MVP)")
-        self.resize(1000, 700)
+        self.resize(1100, 720)
         self.conn = db.connect(db_path or config.db_path())  # kết nối riêng cho luồng UI (chỉ đọc)
+        self._db_path = db_path or config.db_path()
 
         # --- Cột trái: notebook và tài liệu ---
         self.notebook_box = QComboBox()
         self.new_notebook_btn = QPushButton("Tạo notebook")
-        self.add_pdf_btn = QPushButton("Thêm PDF...")
+        self.add_pdf_btn = QPushButton("Thêm tài liệu...")
         self.documents = QListWidget()
         left = QVBoxLayout()
         for w in (QLabel("Notebook"), self.notebook_box, self.new_notebook_btn,
                   self.add_pdf_btn, QLabel("Tài liệu"), self.documents):
             left.addWidget(w)
 
-        # --- Cột phải: hỏi đáp ---
+        # --- Cột phải: hỏi đáp, lịch sử, nguồn ---
         self.question = QLineEdit()
         self.question.setPlaceholderText("Nhập câu hỏi về tài liệu trong notebook...")
         self.ask_btn = QPushButton("Hỏi")
+        self.cancel_btn = QPushButton("Hủy")
+        self.history = QListWidget()
         self.answer_view = QTextBrowser()
         self.citations = QListWidget()
+        self.pdf_pane = PdfPane()
         self.status = QLabel("Sẵn sàng.")
         ask_row = QHBoxLayout()
         ask_row.addWidget(self.question)
         ask_row.addWidget(self.ask_btn)
+        ask_row.addWidget(self.cancel_btn)
         right = QVBoxLayout()
+        right.addWidget(QLabel("Hội thoại"))
+        right.addWidget(self.history, 2)
         right.addLayout(ask_row)
-        right.addWidget(self.answer_view, 3)
+        right.addWidget(self.answer_view, 2)
         right.addWidget(QLabel("Trích dẫn"))
         right.addWidget(self.citations, 1)
+        right.addWidget(self.pdf_pane, 3)
         right.addWidget(self.status)
 
         root = QHBoxLayout()
@@ -69,28 +83,52 @@ class MainWindow(QMainWindow):
         central.setLayout(root)
         self.setCentralWidget(central)
 
-        # --- Luồng nền ---
-        self.thread = QThread(self)
-        self.worker = worker or BackendWorker(db_path=db_path)
-        self.worker.moveToThread(self.thread)  # từ giờ các slot của worker chạy trên luồng nền
-        self.ingest_requested.connect(self.worker.ingest)
-        self.ask_requested.connect(self.worker.ask)
-        # Chỉ nối signal của worker với HÀM CỦA CỬA SỔ (không dùng lambda): như vậy Qt biết hàm
-        # thuộc luồng UI và tự chuyển lời gọi về luồng UI. Lambda sẽ chạy ngay trên luồng nền,
-        # mà widget chỉ được phép sửa từ luồng UI -> dễ crash ngẫu nhiên.
-        self.worker.progress.connect(self._on_progress)
-        self.worker.token.connect(self._on_token)
-        self.worker.ingest_done.connect(self._on_ingest_done)
-        self.worker.answer_ready.connect(self._on_answer)
-        self.worker.failed.connect(self._on_failed)
-        self.thread.start()
+        self._legacy_worker = worker
+        if worker is not None:
+            # Test tiêm một worker làm cả hai việc trên một luồng.
+            self._models = None
+            self.ingest_worker = worker
+            self.ask_worker = worker
+            self.ingest_thread = QThread(self)
+            self.ask_thread = self.ingest_thread
+            worker.moveToThread(self.ingest_thread)
+            self.ingest_thread.start()
+        else:
+            # Hai luồng thật, chung một ModelManager để không nạp hai model nặng.
+            self._models = ModelManager()
+            self.ingest_worker = IngestWorker(self._db_path, self._models)
+            self.ask_worker = AskWorker(self._db_path, self._models)
+            self.ingest_thread = QThread(self)
+            self.ask_thread = QThread(self)
+            self.ingest_worker.moveToThread(self.ingest_thread)
+            self.ask_worker.moveToThread(self.ask_thread)
+            self.ingest_thread.start()
+            self.ask_thread.start()
+        # Test cũ đọc window.worker.answer_ready. Đó là luồng hỏi.
+        self.worker = self.ask_worker
 
+        self._wire_workers()
         self.new_notebook_btn.clicked.connect(self._new_notebook)
         self.add_pdf_btn.clicked.connect(self._add_pdf)
         self.ask_btn.clicked.connect(self._ask)
+        self.cancel_btn.clicked.connect(self._cancel)
         self.question.returnPressed.connect(self._ask)
         self.notebook_box.currentIndexChanged.connect(self._refresh_documents)
+        self.citations.itemClicked.connect(self._open_citation)
         self._refresh_notebooks()
+
+    def _wire_workers(self) -> None:
+        self.ingest_requested.connect(self.ingest_worker.ingest)
+        self.ask_requested.connect(self.ask_worker.ask)
+        # Chỉ nối signal với phương thức của cửa sổ, không dùng lambda: lambda chạy trên luồng nền
+        # và sửa widget từ sai luồng.
+        self.ingest_worker.progress.connect(self._on_progress)
+        self.ingest_worker.ingest_done.connect(self._on_ingest_done)
+        self.ingest_worker.failed.connect(self._on_failed)
+        if self.ask_worker is not self.ingest_worker:
+            self.ask_worker.failed.connect(self._on_failed)
+        self.ask_worker.token.connect(self._on_token)
+        self.ask_worker.answer_ready.connect(self._on_answer)
 
     # ---------- Hành động của người dùng ----------
     def current_notebook(self) -> int | None:
@@ -106,9 +144,12 @@ class MainWindow(QMainWindow):
         if self.current_notebook() is None:
             QMessageBox.information(self, "Chưa có notebook", "Hãy tạo notebook trước.")
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Chọn PDF", "", "PDF (*.pdf)")
+        pattern = " ".join(f"*{item}" for item in supported_suffixes())
+        path, _ = QFileDialog.getOpenFileName(self, "Chọn tài liệu", "", f"Tài liệu ({pattern})")
         if path:
-            self._set_busy(True)
+            # Không khóa nút Hỏi: nạp và hỏi là hai luồng.
+            self.add_pdf_btn.setEnabled(False)
+            self.status.setText("Đang nạp tài liệu...")
             self.ingest_requested.emit(self.current_notebook(), path)
 
     def _ask(self):
@@ -118,8 +159,14 @@ class MainWindow(QMainWindow):
         self.answer_view.clear()
         self.citations.clear()
         self.status.setText("Đang tìm và trả lời...")
-        self._set_busy(True)
+        self.ask_btn.setEnabled(False)
         self.ask_requested.emit(self.current_notebook(), q)
+
+    def _cancel(self):
+        self.ingest_worker.request_cancel()
+        if self.ask_worker is not self.ingest_worker:
+            self.ask_worker.request_cancel()
+        self.status.setText("Đang hủy...")
 
     # ---------- Nhận kết quả từ luồng nền ----------
     def _on_progress(self, pct: int, message: str):
@@ -130,32 +177,82 @@ class MainWindow(QMainWindow):
 
     def _on_answer(self, answer):
         self.answer_view.setPlainText(answer.text)  # thay bằng bản đã kiểm tra trích dẫn
-        for src in answer.citations:
-            self.citations.addItem(f"[{src.marker}] {src.document_title} – {src.page_label()}")
-        warn = answer.stats.get("warning", "")
-        took = answer.stats.get("total_ms")
-        self.status.setText(("Từ chối: không đủ bằng chứng. " if answer.refused else "")
-                            + (f"{warn} " if warn else "")
-                            + (f"({took / 1000:.1f} giây)" if took else ""))
-        self._set_busy(False)
+        self._fill_citations(answer.citations)
+        if answer.stats.get("cancelled"):
+            self.status.setText("Đã hủy câu hỏi.")
+        else:
+            warn = answer.stats.get("warning", "")
+            took = answer.stats.get("total_ms")
+            self.status.setText(("Từ chối: không đủ bằng chứng. " if answer.refused else "")
+                                + (f"{warn} " if warn else "")
+                                + (f"({took / 1000:.1f} giây)" if took else ""))
+            self._reload_history()
+        self.ask_btn.setEnabled(True)
 
     def _on_ingest_done(self, result: dict):
-        if result.get("skipped"):
+        if result.get("cancelled"):
+            self.status.setText(result.get("reason", "Đã hủy nạp tài liệu."))
+        elif result.get("skipped"):
             self.status.setText(result["reason"])
         else:
-            self.status.setText(f"Đã nạp {result['pages']} trang, {result['chunks']} đoạn.")
+            kind = result.get("kind", "pdf")
+            unit = {"pdf": "trang", "docx": "đoạn", "pptx": "slide"}.get(kind, "phần")
+            self.status.setText(f"Đã nạp {result['pages']} {unit}, {result['chunks']} đoạn.")
         self._refresh_documents()
-        self._set_busy(False)
+        self.add_pdf_btn.setEnabled(True)
 
     def _on_failed(self, message: str):
         self.status.setText(message)
         QMessageBox.warning(self, "Lỗi", message)
-        self._set_busy(False)
+        self.ask_btn.setEnabled(True)
+        self.add_pdf_btn.setEnabled(True)
 
-    # ---------- Tiện ích ----------
-    def _set_busy(self, busy: bool):
-        for w in (self.ask_btn, self.add_pdf_btn, self.new_notebook_btn):
-            w.setEnabled(not busy)
+    def _open_citation(self, item: QListWidgetItem):
+        path = item.data(Qt.ItemDataRole.UserRole) or ""
+        page = item.data(Qt.ItemDataRole.UserRole + 1)
+        quote = item.data(Qt.ItemDataRole.UserRole + 2) or ""
+        if str(path).lower().endswith(".pdf") and page:
+            self.pdf_pane.open_at(str(path), int(page))
+        else:
+            self.pdf_pane.show_text(item.text(), quote)
+
+    def _fill_citations(self, sources) -> None:
+        self.citations.clear()
+        for src in sources:
+            self._add_citation_item(
+                f"[{src.marker}] {src.document_title} – {src.page_label()}",
+                src.path, src.page_start, src.text,
+            )
+
+    def _add_citation_item(self, text: str, path: str, page, quote: str) -> None:
+        item = QListWidgetItem(text)
+        item.setData(Qt.ItemDataRole.UserRole, path)
+        item.setData(Qt.ItemDataRole.UserRole + 1, page)
+        item.setData(Qt.ItemDataRole.UserRole + 2, quote)
+        self.citations.addItem(item)
+
+    def _reload_history(self) -> None:
+        self.history.clear()
+        if self.current_notebook() is None:
+            return
+        rows = db.list_messages(self.conn, self.current_notebook())
+        for row in rows:
+            who = "Bạn" if row["role"] == "user" else "Trợ lý"
+            text = " ".join(row["content"].split())
+            if len(text) > 180:
+                text = text[:180] + "…"
+            self.history.addItem(f"{who}: {text}")
+        # Sau khi mở lại sổ, bấm được trích dẫn của câu gần nhất.
+        for row in reversed(rows):
+            if row["role"] == "assistant" and row["citations_json"] not in ("", "[]"):
+                self.citations.clear()
+                for raw in json.loads(row["citations_json"]):
+                    locator = raw.get("locator") or _page_text(raw["page_start"], raw["page_end"])
+                    self._add_citation_item(
+                        f"[{raw['marker']}] {raw['title']} – {locator}",
+                        raw.get("path", ""), raw.get("page_start"), "",
+                    )
+                break
 
     def _refresh_notebooks(self, select: int | None = None):
         self.notebook_box.blockSignals(True)
@@ -171,12 +268,29 @@ class MainWindow(QMainWindow):
         self.documents.clear()
         if self.current_notebook() is not None:
             for d in db.list_documents(self.conn, self.current_notebook()):
-                self.documents.addItem(f"{d['title']} ({d['n_pages']} trang)")
+                unit = {"pdf": "trang", "docx": "đoạn", "pptx": "slide"}.get(d["kind"], "phần")
+                self.documents.addItem(f"{d['title']} ({d['n_pages']} {unit})")
+        self._reload_history()
 
     def closeEvent(self, event):
-        # Dừng luồng nền trước (đợi việc đang làm xong), rồi mới giải phóng model,
-        # để không giải phóng LLM trong lúc nó đang sinh chữ.
-        self.thread.quit()
-        self.thread.wait(60000)
-        self.worker.shutdown()
+        self.ingest_worker.request_cancel()
+        if self.ask_worker is not self.ingest_worker:
+            self.ask_worker.request_cancel()
+        threads = []
+        for thread in (self.ingest_thread, self.ask_thread):
+            if thread not in threads:
+                threads.append(thread)
+                thread.quit()
+        for thread in threads:
+            thread.wait(60000)
+        if self._legacy_worker is not None:
+            self._legacy_worker.shutdown()
+        elif self._models is not None:
+            self._models.release_all()
         super().closeEvent(event)
+
+
+def _page_text(start, end) -> str:
+    if start == end:
+        return f"trang {start}"
+    return f"trang {start}–{end}"

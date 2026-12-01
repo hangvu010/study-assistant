@@ -1,27 +1,60 @@
-"""Luồng nền (QThread) làm mọi việc nặng: nạp PDF, tìm kiếm, gọi LLM.
+"""Hai luồng nền: một luồng nạp tài liệu, một luồng hỏi.
 
-VÌ SAO cần luồng nền: nếu luồng giao diện đứng chờ LLM 20 giây thì cửa sổ "đơ",
-Windows báo "Not Responding". Ta đưa việc nặng sang luồng khác; luồng giao diện chỉ
-nhận kết quả qua signal (tín hiệu) và vẽ lên màn hình.
+VÌ SAO tách hai luồng: một luồng chung khóa nút Hỏi suốt thời gian đọc PDF.
+Mỗi luồng tự mở một kết nối SQLite (kết nối chỉ dùng được ở luồng tạo ra nó).
 
-VÌ SAO chỉ MỘT luồng nền cho cả nạp PDF lẫn hỏi đáp: llama.cpp không an toàn khi bị gọi
-từ nhiều luồng, và SQLite cũng thích mỗi luồng một kết nối. Một luồng = việc nào xong việc đó,
-đơn giản và không bao giờ tranh nhau model.
+VÌ SAO vẫn an toàn với llama.cpp: hai luồng không gọi model cùng lúc. ModelManager.hold()
+giữ khóa suốt một lần embed hoặc một lần sinh chữ. e5 vẫn được coi là model nhẹ.
 """
+import threading
+
 from PySide6.QtCore import QObject, Signal, Slot
 
 from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
-from study_assistant.ingest.service import ingest_pdf
+from study_assistant.ingest.service import ingest_file
 from study_assistant.retrieval.pipeline import RAGPipeline
 from study_assistant.storage import db
 
 
-class BackendWorker(QObject):
-    progress = Signal(int, str)      # phần trăm, thông báo
-    token = Signal(str)              # từng mẩu chữ LLM vừa sinh
+class IngestWorker(QObject):
+    progress = Signal(int, str)
     ingest_done = Signal(dict)
-    answer_ready = Signal(object)    # core.types.Answer
+    failed = Signal(str)
+
+    def __init__(self, db_path=None, models: ModelManager | None = None):
+        super().__init__()
+        self._db_path = db_path or config.db_path()
+        self._models = models or ModelManager()
+        self._conn = None
+        self._cancel = threading.Event()
+
+    def request_cancel(self) -> None:
+        # Event đặt được từ luồng UI. Không đụng widget và không đụng llama từ đây.
+        self._cancel.set()
+
+    def _connection(self):
+        if self._conn is None:
+            self._conn = db.connect(self._db_path)
+        return self._conn
+
+    @Slot(int, str)
+    def ingest(self, notebook_id: int, path: str):
+        self._cancel.clear()
+        try:
+            result = ingest_file(
+                self._connection(), self._models, notebook_id, path,
+                progress=self.progress.emit, cancel=self._cancel,
+            )
+            self.ingest_done.emit(result)
+        except Exception as exc:  # noqa: BLE001 - báo mọi lỗi lên giao diện thay vì làm sập app
+            self.failed.emit(f"Lỗi khi nạp tài liệu: {exc}")
+
+
+class AskWorker(QObject):
+    progress = Signal(int, str)
+    token = Signal(str)
+    answer_ready = Signal(object)
     failed = Signal(str)
 
     def __init__(self, db_path=None, models: ModelManager | None = None, pipeline_factory=None):
@@ -30,28 +63,78 @@ class BackendWorker(QObject):
         self._models = models or ModelManager()
         self._pipeline_factory = pipeline_factory or RAGPipeline
         self._conn = None
+        self._cancel = threading.Event()
+
+    def request_cancel(self) -> None:
+        self._cancel.set()
 
     def _connection(self):
-        # Mở kết nối NGAY TRONG luồng nền (lần đầu được gọi), vì kết nối SQLite chỉ dùng
-        # được ở luồng đã tạo ra nó.
+        if self._conn is None:
+            self._conn = db.connect(self._db_path)
+        return self._conn
+
+    @Slot(int, str)
+    def ask(self, notebook_id: int, question: str):
+        self._cancel.clear()
+        try:
+            pipeline = self._pipeline_factory(self._connection(), self._models)
+            answer = pipeline.ask(
+                notebook_id, question, on_token=self.token.emit, cancel=self._cancel,
+            )
+            self.answer_ready.emit(answer)
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(f"Lỗi khi trả lời: {exc}")
+
+
+class BackendWorker(QObject):
+    """Một luồng làm cả nạp lẫn hỏi. Test giao diện cũ tiêm pipeline giả vào lớp này."""
+
+    progress = Signal(int, str)
+    token = Signal(str)
+    ingest_done = Signal(dict)
+    answer_ready = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, db_path=None, models: ModelManager | None = None, pipeline_factory=None):
+        super().__init__()
+        self._db_path = db_path or config.db_path()
+        self._models = models or ModelManager()
+        self._pipeline_factory = pipeline_factory or RAGPipeline
+        self._conn = None
+        self._cancel = threading.Event()
+
+    def request_cancel(self) -> None:
+        self._cancel.set()
+
+    def _connection(self):
         if self._conn is None:
             self._conn = db.connect(self._db_path)
         return self._conn
 
     @Slot(int, str)
     def ingest(self, notebook_id: int, path: str):
+        self._cancel.clear()
         try:
-            result = ingest_pdf(self._connection(), self._models, notebook_id, path,
-                                progress=self.progress.emit)
+            result = ingest_file(
+                self._connection(), self._models, notebook_id, path,
+                progress=self.progress.emit, cancel=self._cancel,
+            )
             self.ingest_done.emit(result)
-        except Exception as exc:  # noqa: BLE001 - báo mọi lỗi lên giao diện thay vì làm sập app
-            self.failed.emit(f"Lỗi khi nạp PDF: {exc}")
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(f"Lỗi khi nạp tài liệu: {exc}")
 
     @Slot(int, str)
     def ask(self, notebook_id: int, question: str):
+        self._cancel.clear()
         try:
             pipeline = self._pipeline_factory(self._connection(), self._models)
-            answer = pipeline.ask(notebook_id, question, on_token=self.token.emit)
+            # Pipeline giả trong test không nhận cancel. Pipeline thật thì có.
+            try:
+                answer = pipeline.ask(
+                    notebook_id, question, on_token=self.token.emit, cancel=self._cancel,
+                )
+            except TypeError:
+                answer = pipeline.ask(notebook_id, question, on_token=self.token.emit)
             self.answer_ready.emit(answer)
         except Exception as exc:  # noqa: BLE001
             self.failed.emit(f"Lỗi khi trả lời: {exc}")

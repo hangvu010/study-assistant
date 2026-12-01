@@ -400,7 +400,7 @@ DOCX và PPTX vào cùng chỗ với PDF, qua `load_document`, rồi cùng chunk
 | `config.py` | hằng số: 450/60, 10/10/5, k=60, 2400, ngưỡng 0,80, tham số Qwen | Một chỗ duy nhất để đổi số |
 | `core/types.py` | `Page`, `Chunk`, `Hit`, `Source`, `Answer` | PDF dùng số trang. DOCX/PPTX thêm `label` / `locator`, không thêm lớp `Block` riêng |
 | `core/model_manager.py` | `get("llm")` giải phóng model nặng khác trước khi nạp | e5-small coi là nhẹ (đúng mục 4) |
-| `storage/migrations/0001_init.sql`, `storage/db.py` | 3 bảng gốc + FTS5 + bảng `messages`, cột `chunks.locator` và `documents.kind` | Không dùng ORM. Cột mới thêm trong `connect()`, chạy lại không lỗi |
+| `storage/migrations/0001_init.sql`, `storage/db.py` | 3 bảng gốc + FTS5 + `messages`, `document_briefs`, `study_sets` | Không dùng ORM. Bảng mới thêm trong `connect()`, chạy lại không lỗi |
 | `ingest/loaders/pdf.py`, `docx.py`, `pptx.py`, `ingest/normalize.py`, `ingest/chunker.py`, `ingest/service.py` | Đọc → làm sạch (PDF) → chia → tách từ → lưu → embedding | `page_start` bỏ qua phần gối. FAISS chỉ ghi sau khi SQLite commit |
 | `nlp/vi_tokenize.py`, `nlp/token_counter.py` | Tách từ + chuyển câu hỏi thành truy vấn FTS5 an toàn; đếm token e5 bằng `tokenizer.json` | Có danh sách từ dừng ngắn cho câu hỏi |
 | `index/fts.py`, `index/embedder.py`, `index/faiss_store.py` | BM25 lọc notebook; e5 có tiền tố; `IndexIDMap2(IndexFlatIP)` | FAISS đọc/ghi qua `serialize_index` để tránh lỗi đường dẫn có dấu trên Windows |

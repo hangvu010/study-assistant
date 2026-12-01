@@ -28,6 +28,7 @@ from study_assistant.storage import db
 from study_assistant.ui.chat_view import ChatView, timing_line
 from study_assistant.ui.labels import citation_caption, citation_tip
 from study_assistant.ui.pdf_pane import PdfPane
+from study_assistant.ui.study_pane import StudyPane
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
 from study_assistant.ui.wrapping import WrappingList
 
@@ -37,6 +38,8 @@ class MainWindow(QMainWindow):
     ask_requested = Signal(int, str)
     warmup_requested = Signal()
     summarize_requested = Signal(int)
+    quiz_requested = Signal(int, int)
+    cards_requested = Signal(int, int)
 
     def __init__(self, worker: BackendWorker | None = None, db_path=None, warmup: bool = True):
         super().__init__()
@@ -50,10 +53,13 @@ class MainWindow(QMainWindow):
         self.notebook_box = QComboBox()
         self.new_notebook_btn = QPushButton("Tạo notebook")
         self.add_pdf_btn = QPushButton("Thêm tài liệu...")
+        self.quiz_btn = QPushButton("Tạo quiz")
+        self.cards_btn = QPushButton("Tạo thẻ")
         self.documents = WrappingList()
         left = QVBoxLayout()
         for w in (QLabel("Notebook"), self.notebook_box, self.new_notebook_btn,
-                  self.add_pdf_btn, QLabel("Tài liệu"), self.documents):
+                  self.add_pdf_btn, QLabel("Tài liệu"), self.documents,
+                  self.quiz_btn, self.cards_btn):
             left.addWidget(w)
 
         # --- Cột phải: hỏi đáp, lịch sử, nguồn ---
@@ -73,6 +79,7 @@ class MainWindow(QMainWindow):
             button.hide()
             button.setStyleSheet("text-align: left;")
             self.suggest_buttons.append(button)
+        self.study_pane = StudyPane()
         self.pdf_pane = PdfPane()
         self.status = QLabel("Sẵn sàng.")
         self.status.setWordWrap(True)
@@ -87,6 +94,7 @@ class MainWindow(QMainWindow):
         for button in self.suggest_buttons:
             right.addWidget(button)
         right.addLayout(ask_row)
+        right.addWidget(self.study_pane)
         right.addWidget(QLabel("Trích dẫn"))
         right.addWidget(self.citations, 1)
         right.addWidget(self.pdf_pane, 3)
@@ -132,6 +140,9 @@ class MainWindow(QMainWindow):
             self.warmup_requested.emit()
         self.new_notebook_btn.clicked.connect(self._new_notebook)
         self.add_pdf_btn.clicked.connect(self._add_pdf)
+        self.quiz_btn.clicked.connect(self._request_quiz)
+        self.cards_btn.clicked.connect(self._request_cards)
+        self.documents.itemClicked.connect(self._load_saved_study)
         self.ask_btn.clicked.connect(self._ask)
         self.cancel_btn.clicked.connect(self._cancel)
         self.question.returnPressed.connect(self._ask)
@@ -154,6 +165,11 @@ class MainWindow(QMainWindow):
         if hasattr(self.ask_worker, "brief_ready"):
             self.summarize_requested.connect(self.ask_worker.summarize)
             self.ask_worker.brief_ready.connect(self._show_brief)
+        if hasattr(self.ask_worker, "quiz_ready"):
+            self.quiz_requested.connect(self.ask_worker.make_quiz)
+            self.cards_requested.connect(self.ask_worker.make_cards)
+            self.ask_worker.quiz_ready.connect(self.study_pane.show_quiz)
+            self.ask_worker.cards_ready.connect(self.study_pane.show_cards)
         for index, button in enumerate(self.suggest_buttons):
             button.clicked.connect(lambda _checked=False, n=index: self._ask_suggestion(n))
 
@@ -193,6 +209,36 @@ class MainWindow(QMainWindow):
         button = self.suggest_buttons[index]
         self.question.setText(button.text())
         self._ask()
+
+    def _selected_document(self) -> int | None:
+        item = self.documents.currentItem()
+        if item is None:
+            return None
+        return item.data(Qt.ItemDataRole.UserRole)
+
+    def _request_quiz(self):
+        document_id = self._selected_document()
+        if document_id is None:
+            self.status.setText("Hãy chọn một tài liệu.")
+            return
+        self.status.setText("Đang tạo quiz...")
+        self.quiz_requested.emit(int(document_id), 4)
+
+    def _request_cards(self):
+        document_id = self._selected_document()
+        if document_id is None:
+            self.status.setText("Hãy chọn một tài liệu.")
+            return
+        self.status.setText("Đang tạo thẻ...")
+        self.cards_requested.emit(int(document_id), 6)
+
+    def _load_saved_study(self, _item=None):
+        document_id = self._selected_document()
+        if document_id is None:
+            return
+        quiz = db.latest_study_set(self.conn, int(document_id), "quiz")
+        if quiz:
+            self.study_pane.show_quiz(quiz)
 
     def _ask(self):
         q = self.question.text().strip()
@@ -333,7 +379,8 @@ class MainWindow(QMainWindow):
         if self.current_notebook() is not None:
             for d in db.list_documents(self.conn, self.current_notebook()):
                 unit = {"pdf": "trang", "docx": "đoạn", "pptx": "slide"}.get(d["kind"], "phần")
-                self.documents.add_wrapped(f"{d['title']} ({d['n_pages']} {unit})")
+                item = self.documents.add_wrapped(f"{d['title']} ({d['n_pages']} {unit})")
+                item.setData(Qt.ItemDataRole.UserRole, d["id"])
         self._reload_history()
 
     def closeEvent(self, event):

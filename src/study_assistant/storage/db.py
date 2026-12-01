@@ -49,6 +49,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
             questions_json TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
+        CREATE TABLE IF NOT EXISTS study_sets (
+            id INTEGER PRIMARY KEY,
+            document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('quiz', 'cards')),
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
         """
     )
     conn.commit()
@@ -185,6 +192,26 @@ def save_brief(conn, document_id: int, summary: str, questions: list[str]) -> No
         (document_id, summary, payload),
     )
     conn.commit()
+
+
+def save_study_set(conn, document_id: int, kind: str, payload: list) -> int:
+    cur = conn.execute(
+        "INSERT INTO study_sets(document_id, kind, payload_json) VALUES (?, ?, ?)",
+        (document_id, kind, json.dumps(payload, ensure_ascii=False)),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def latest_study_set(conn, document_id: int, kind: str) -> list | None:
+    row = conn.execute(
+        "SELECT payload_json FROM study_sets WHERE document_id = ? AND kind = ?"
+        " ORDER BY id DESC LIMIT 1",
+        (document_id, kind),
+    ).fetchone()
+    if row is None:
+        return None
+    return json.loads(row["payload_json"])
 
 
 def count_chunks(conn, notebook_id: int) -> int:

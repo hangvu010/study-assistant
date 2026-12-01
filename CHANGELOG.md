@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: quiz và flashcard
+
+Tạo quiz bốn lựa chọn hoặc thẻ từ tài liệu đang chọn. Mục không bám chữ trong chunk thì bị loại. Kết quả lưu SQLite. Quiz chấm điểm. Thẻ lật được.
+
 ### 01/12/2026: tô đoạn trên bản sao PDF
 
 Bấm trích dẫn PDF vẫn mở đúng trang. Nếu PyMuPDF tìm thấy cụm đầu đoạn, app tô vàng trên file tạm. File gốc không đổi. Không khớp thì chỉ mở trang.

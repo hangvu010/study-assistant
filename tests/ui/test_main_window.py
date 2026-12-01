@@ -67,6 +67,22 @@ def test_suggestion_button_asks_that_question(window):
     assert window.question.text() == "LIFO là gì?"
 
 
+def test_saved_quiz_loads_for_selected_document(window):
+    notebook_id = window.current_notebook()
+    document_id = db.add_document(window.conn, notebook_id, "bai", "bai.pdf", "abc", 1, "pdf")
+    db.save_study_set(window.conn, document_id, "quiz", [{
+        "question": "LIFO là gì?",
+        "choices": ["a", "b", "c", "d"],
+        "answer": 0,
+        "explanation": "Lấy phần mới nhất.",
+        "citation": "ngăn xếp",
+    }])
+    window._refresh_documents()
+    window.documents.setCurrentRow(0)
+    window._load_saved_study()
+    assert window.study_pane.prompt.text() == "LIFO là gì?"
+
+
 def test_window_opens_with_notebook(window):
     assert window.notebook_box.count() == 1
     assert window.notebook_box.currentText() == "Cấu trúc dữ liệu"
@@ -80,7 +96,11 @@ def test_ask_shows_answer_and_citation_without_freezing(window, qtbot):
     assert not window.ask_btn.isEnabled()       # khoá nút trong lúc chờ
     with qtbot.waitSignal(window.worker.answer_ready, timeout=5000):
         pass
-    assert "LIFO" in window.answer_view.toPlainText()
+    # Signal về trước slot vẽ. Đợi khung chat và danh sách trích dẫn kịp cập nhật.
+    qtbot.waitUntil(
+        lambda: window.citations.count() > 0 and "LIFO" in window.answer_view.toPlainText(),
+        timeout=2000,
+    )
     assert window.citations.item(0).text() == "Bài giảng · trang 3"
     assert window.citations.item(0).toolTip() == "chunk 7"
     assert window.ask_btn.isEnabled()

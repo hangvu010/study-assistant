@@ -104,6 +104,7 @@ i5-11400H, GTX 1650 Max-Q 4 GB VRAM, RAM 8 GB, Windows 11, Python 3.12.4 (đã c
 | [docs/adr/](docs/adr/) | Các quyết định kỹ thuật đã đổi so với thiết kế ban đầu, kèm lý do |
 | [docs/09-tom-tat.md](docs/09-tom-tat.md) | Tóm tắt và ba câu gợi ý sau khi nạp |
 | [docs/10-to-trang.md](docs/10-to-trang.md) | Tô đoạn trích trên bản sao PDF |
+| [docs/11-quiz-the.md](docs/11-quiz-the.md) | Quiz chấm điểm và thẻ lật, chỉ giữ mục bám chunk |
 
 ## Mốc
 

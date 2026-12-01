@@ -17,6 +17,7 @@ from study_assistant.llm.warmup import warm_llm
 from study_assistant.retrieval.pipeline import RAGPipeline
 from study_assistant.storage import db
 from study_assistant.study.brief import summarize_document
+from study_assistant.study.quiz import build_cards, build_quiz
 
 
 class IngestWorker(QObject):
@@ -60,6 +61,8 @@ class AskWorker(QObject):
     failed = Signal(str)
     warmup_done = Signal(str)
     brief_ready = Signal(object)
+    quiz_ready = Signal(object)
+    cards_ready = Signal(object)
 
     def __init__(self, db_path=None, models: ModelManager | None = None, pipeline_factory=None):
         super().__init__()
@@ -98,6 +101,34 @@ class AskWorker(QObject):
             self.brief_ready.emit(brief or {"summary": "", "questions": []})
         except Exception as exc:  # noqa: BLE001
             self.brief_ready.emit({"summary": "", "questions": [], "error": str(exc)})
+
+    def _complete(self, prompt: str) -> str:
+        text, _stats = self._models.get_llm().generate(prompt, max_tokens=700)
+        return text
+
+    @Slot(int, int)
+    def make_quiz(self, document_id: int, n: int):
+        try:
+            with self._models.hold():
+                chunks = db.chunk_texts(self._connection(), document_id, limit=8)
+                items = build_quiz(chunks, n, self._complete)
+            if items:
+                db.save_study_set(self._connection(), document_id, "quiz", items)
+            self.quiz_ready.emit(items or [])
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(f"Lỗi khi tạo quiz: {exc}")
+
+    @Slot(int, int)
+    def make_cards(self, document_id: int, n: int):
+        try:
+            with self._models.hold():
+                chunks = db.chunk_texts(self._connection(), document_id, limit=8)
+                cards = build_cards(chunks, n, self._complete)
+            if cards:
+                db.save_study_set(self._connection(), document_id, "cards", cards)
+            self.cards_ready.emit(cards or [])
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(f"Lỗi khi tạo thẻ: {exc}")
 
     @Slot(int, str)
     def ask(self, notebook_id: int, question: str):

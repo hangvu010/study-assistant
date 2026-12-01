@@ -11,7 +11,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - B2. Tóm tắt và ba câu gợi ý, cache SQLite. Commit `3776ed0`.
 - B3. Tô đoạn trích trên bản sao PDF, file gốc không đổi. Commit `02ae3e4`.
 - B4. Quiz và flashcard, bỏ mục không bám chunk, lưu SQLite. Commit `971c948`.
-- B5. Nút sáng/tối, nhớ trong QSettings. Commit ghi ở lần đẩy này.
+- B5. Nút sáng/tối, nhớ trong QSettings. Commit `e7087fe`.
 
 ## Đang làm
 

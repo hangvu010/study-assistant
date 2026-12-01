@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
-    QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
@@ -29,6 +28,7 @@ from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
 from study_assistant.ui.pdf_pane import PdfPane
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
+from study_assistant.ui.wrapping import WrappingList, wrap_text_edit
 
 
 class MainWindow(QMainWindow):
@@ -47,7 +47,7 @@ class MainWindow(QMainWindow):
         self.notebook_box = QComboBox()
         self.new_notebook_btn = QPushButton("Tạo notebook")
         self.add_pdf_btn = QPushButton("Thêm tài liệu...")
-        self.documents = QListWidget()
+        self.documents = WrappingList()
         left = QVBoxLayout()
         for w in (QLabel("Notebook"), self.notebook_box, self.new_notebook_btn,
                   self.add_pdf_btn, QLabel("Tài liệu"), self.documents):
@@ -58,11 +58,13 @@ class MainWindow(QMainWindow):
         self.question.setPlaceholderText("Nhập câu hỏi về tài liệu trong notebook...")
         self.ask_btn = QPushButton("Hỏi")
         self.cancel_btn = QPushButton("Hủy")
-        self.history = QListWidget()
+        self.history = WrappingList()
         self.answer_view = QTextBrowser()
-        self.citations = QListWidget()
+        wrap_text_edit(self.answer_view)
+        self.citations = WrappingList()
         self.pdf_pane = PdfPane()
         self.status = QLabel("Sẵn sàng.")
+        self.status.setWordWrap(True)
         ask_row = QHBoxLayout()
         ask_row.addWidget(self.question)
         ask_row.addWidget(self.ask_btn)
@@ -235,11 +237,10 @@ class MainWindow(QMainWindow):
             )
 
     def _add_citation_item(self, text: str, path: str, page, quote: str) -> None:
-        item = QListWidgetItem(text)
+        item = self.citations.add_wrapped(text)
         item.setData(Qt.ItemDataRole.UserRole, path)
         item.setData(Qt.ItemDataRole.UserRole + 1, page)
         item.setData(Qt.ItemDataRole.UserRole + 2, quote)
-        self.citations.addItem(item)
 
     def _reload_history(self) -> None:
         self.history.clear()
@@ -251,7 +252,7 @@ class MainWindow(QMainWindow):
             text = " ".join(row["content"].split())
             if len(text) > 180:
                 text = text[:180] + "…"
-            self.history.addItem(f"{who}: {text}")
+            self.history.add_wrapped(f"{who}: {text}")
         # Sau khi mở lại sổ, bấm được trích dẫn của câu gần nhất.
         for row in reversed(rows):
             if row["role"] == "assistant" and row["citations_json"] not in ("", "[]"):
@@ -279,7 +280,7 @@ class MainWindow(QMainWindow):
         if self.current_notebook() is not None:
             for d in db.list_documents(self.conn, self.current_notebook()):
                 unit = {"pdf": "trang", "docx": "đoạn", "pptx": "slide"}.get(d["kind"], "phần")
-                self.documents.addItem(f"{d['title']} ({d['n_pages']} {unit})")
+                self.documents.add_wrapped(f"{d['title']} ({d['n_pages']} {unit})")
         self._reload_history()
 
     def closeEvent(self, event):

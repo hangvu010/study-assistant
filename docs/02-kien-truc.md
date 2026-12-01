@@ -406,7 +406,7 @@ DOCX và PPTX vào cùng chỗ với PDF, qua `load_document`, rồi cùng chunk
 | `index/fts.py`, `index/embedder.py`, `index/faiss_store.py` | BM25 lọc notebook; e5 có tiền tố; `IndexIDMap2(IndexFlatIP)` | FAISS đọc/ghi qua `serialize_index` để tránh lỗi đường dẫn có dấu trên Windows |
 | `retrieval/fusion.py`, `retrieval/context.py`, `retrieval/pipeline.py` | RRF, ngân sách token, `RAGPipeline.ask()` | |
 | `llm/prompts.py`, `llm/engine.py`, `llm/citations.py` | ChatML + `<think>\n\n</think>`, stream, kiểm tra `[k]` | |
-| `ui/workers.py`, `ui/main_window.py`, `ui/pdf_pane.py`, `app.py`, `__main__.py` | `IngestWorker` và `AskWorker` trên hai QThread, nút Hủy, bấm trích dẫn mở `QPdfView` | Test giao diện cũ vẫn tiêm một `BackendWorker` |
+| `ui/workers.py`, `ui/main_window.py`, `ui/pdf_pane.py`, `ui/wrapping.py`, `app.py`, `__main__.py` | Hai QThread, nút Hủy, `QPdfView`. Danh sách dùng nhãn xuống dòng, không thanh ngang | Test giao diện cũ vẫn tiêm một `BackendWorker` |
 | `cli.py` | `add`, `ask`, `list` | Dùng để thử và demo không cần UI |
 
 ### 10.3. Khác thiết kế ở đâu, vì sao

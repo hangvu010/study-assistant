@@ -8,6 +8,8 @@ from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import QTextEdit, QVBoxLayout, QWidget
 
+from study_assistant.ui.wrapping import wrap_text_edit
+
 
 def qt_page_index(page_1based: int) -> int:
     if page_1based < 1:
@@ -23,6 +25,7 @@ class PdfPane(QWidget):
         self._view.setDocument(self._document)
         self._note = QTextEdit()
         self._note.setReadOnly(True)
+        wrap_text_edit(self._note)
         self._note.setPlaceholderText("Bấm một trích dẫn để mở trang hoặc đoạn nguồn.")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

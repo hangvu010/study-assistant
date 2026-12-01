@@ -43,6 +43,20 @@ def window(qtbot, tmp_path):
     w.close()
 
 
+def test_text_areas_wrap(window):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QTextEdit
+
+    for widget in (window.history, window.citations, window.documents):
+        assert widget.wordWrap()
+        assert widget.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+    assert window.answer_view.lineWrapMode() == QTextEdit.LineWrapMode.WidgetWidth
+    assert window.status.wordWrap()
+    item = window.citations.add_wrapped("Một câu rất dài " * 20)
+    label = window.citations.itemWidget(item)
+    assert label.wordWrap()
+
+
 def test_window_opens_with_notebook(window):
     assert window.notebook_box.count() == 1
     assert window.notebook_box.currentText() == "Cấu trúc dữ liệu"

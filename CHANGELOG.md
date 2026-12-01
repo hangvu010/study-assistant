@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: chữ trong danh sách xuống dòng
+
+Lịch sử, trích dẫn, danh sách tài liệu và ô câu trả lời không còn thanh cuộn ngang. Test UI `test_text_areas_wrap` trên Linux offscreen.
+
 ### 01/12/2026: Vulkan là bản GPU mặc định, đo trên Windows 11 của Vũ Hà
 
 Máy: `VuNguyenHa`, Windows 11, i5-11400H, GTX 1650 Max-Q 4 GB, RAM 8 GB, llama-cpp-python 0.3.36. File gốc để nguyên trong `eval/results/`.

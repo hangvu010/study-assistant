@@ -1,0 +1,47 @@
+"""Xuống dòng cho danh sách và ô chữ.
+
+QListWidget mặc định kéo thanh ngang khi câu dài. Nhãn con có wordWrap
+và thanh ngang bị tắt, nên câu trả lời và trích dẫn nằm trong bề rộng cột.
+"""
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QSizePolicy, QTextEdit
+
+
+def wrap_text_edit(editor: QTextEdit) -> None:
+    editor.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+    editor.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+
+class WrappingList(QListWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWordWrap(True)
+        self.setUniformItemSizes(False)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+    def add_wrapped(self, text: str) -> QListWidgetItem:
+        item = QListWidgetItem(text)
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        label.setMargin(2)
+        self.addItem(item)
+        self.setItemWidget(item, label)
+        self._fit(item, label)
+        return item
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        for index in range(self.count()):
+            item = self.item(index)
+            label = self.itemWidget(item)
+            if isinstance(label, QLabel):
+                self._fit(item, label)
+
+    def _fit(self, item: QListWidgetItem, label: QLabel) -> None:
+        width = max(48, self.viewport().width() - 8)
+        label.setFixedWidth(width)
+        height = label.heightForWidth(width)
+        item.setSizeHint(QSize(width, max(height, label.sizeHint().height()) + 8))

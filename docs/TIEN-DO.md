@@ -7,7 +7,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - A1. Xuống dòng mọi vùng chữ. Commit `4e407bf`.
 - A2. Nhãn trích dẫn ngắn. Commit `418701e`.
 - A3. Một khung chat Markdown. Commit `a49c292`.
-- B1. Token hiện dần, hủy, thời gian dưới câu. Commit ghi ở lần đẩy này.
+- B1. Token hiện dần, hủy, thời gian dưới câu. Commit `640db13`.
 
 ## Đang làm
 

@@ -1,13 +1,20 @@
 """Mở PDF đúng trang bằng QPdfView.
 
+Khi có đoạn trích, một bản sao tạm được tô highlight. File người dùng không đổi.
+Không tìm thấy chữ thì mở đúng trang của file gốc.
+
 QPdfView đếm trang từ 0. Trích dẫn trong giáo trình đếm từ 1.
 Lệch một đơn vị là mở nhầm trang khi sinh viên bấm trích dẫn.
 """
+import tempfile
+from pathlib import Path
+
 from PySide6.QtCore import QPointF
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import QTextEdit, QVBoxLayout, QWidget
 
+from study_assistant.ui.highlight import highlight_copy
 from study_assistant.ui.wrapping import wrap_text_edit
 
 
@@ -33,9 +40,15 @@ class PdfPane(QWidget):
         layout.addWidget(self._view, stretch=1)
         self._view.hide()
 
-    def open_at(self, path: str, page_1based: int) -> None:
+    def open_at(self, path: str, page_1based: int, quote: str = "") -> None:
+        load_path = path
+        if quote:
+            folder = Path(tempfile.mkdtemp(prefix="sa-pdf-"))
+            copy = folder / "xem.pdf"
+            if highlight_copy(path, copy, page_1based, quote):
+                load_path = str(copy)
         self._document.close()
-        error = self._document.load(path)
+        error = self._document.load(load_path)
         if error != QPdfDocument.Error.None_ or self._document.pageCount() < 1:
             self.show_text("Không mở được PDF", path)
             return

@@ -89,6 +89,7 @@ class RAGPipeline:
                 "page_start": src.page_start,
                 "page_end": src.page_end,
                 "locator": src.locator,
+                "quote": src.text[:240],
             }
             for src in answer.citations
         ]

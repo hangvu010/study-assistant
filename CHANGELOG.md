@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: tô đoạn trên bản sao PDF
+
+Bấm trích dẫn PDF vẫn mở đúng trang. Nếu PyMuPDF tìm thấy cụm đầu đoạn, app tô vàng trên file tạm. File gốc không đổi. Không khớp thì chỉ mở trang.
+
 ### 01/12/2026: tóm tắt và ba câu gợi ý
 
 Sau khi nạp tài liệu, worker viết tóm tắt và ba câu hỏi, lưu trong `document_briefs`. Lần nạp sau đọc cache. Bấm một câu là hỏi câu đó. JSON hỏng được thử lại một lần.

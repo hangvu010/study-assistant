@@ -275,7 +275,7 @@ class MainWindow(QMainWindow):
         page = item.data(Qt.ItemDataRole.UserRole + 1)
         quote = item.data(Qt.ItemDataRole.UserRole + 2) or ""
         if str(path).lower().endswith(".pdf") and page:
-            self.pdf_pane.open_at(str(path), int(page))
+            self.pdf_pane.open_at(str(path), int(page), quote)
         else:
             self.pdf_pane.show_text(item.text(), quote)
 
@@ -313,7 +313,7 @@ class MainWindow(QMainWindow):
                             page_start=raw.get("page_start") or 1,
                             page_end=raw.get("page_end"),
                         ),
-                        raw.get("path", ""), raw.get("page_start"), "",
+                        raw.get("path", ""), raw.get("page_start"), raw.get("quote", ""),
                         citation_tip(raw.get("chunk_id")),
                     )
                 break

@@ -9,20 +9,22 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - A3. Một khung chat Markdown. Commit `a49c292`.
 - B1. Token hiện dần, hủy, thời gian dưới câu. Commit `640db13`.
 - B2. Tóm tắt và ba câu gợi ý, cache SQLite. Commit `3776ed0`.
+- B3. Tô đoạn trích trên bản sao PDF, file gốc không đổi. Commit ghi ở lần đẩy này.
 
 ## Đang làm
 
-- B3. Bấm trích dẫn mở QPdfView đúng trang và tô đoạn được trích. Không khớp thì chỉ mở trang.
+- B4. Quiz trắc nghiệm và flashcard từ các chunk của tài liệu đang chọn.
 
-## Bước tiếp của B3
+## Bước tiếp của B4
 
-1. `highlight_pdf(src, dest, page, quote)` dùng PyMuPDF `search_for` rồi `add_highlight_annot` trên bản sao, không sửa file gốc.
-2. `PdfPane.open_at` nhận quote. Có rect thì nạp bản sao. Không có thì nạp file gốc.
-3. Test: PDF một trang có chữ "RSA", quote "RSA" thì file đích có annotation. Quote "không có" thì không có annotation.
-4. `pytest tests/unit/test_highlight.py tests/ui/test_pdf_and_workers.py`.
+1. Bảng `study_sets(id, document_id, kind, payload_json, created_at)`. `kind` là `quiz` hoặc `cards`.
+2. `study/quiz.py`: `parse_quiz` đòi N câu, mỗi câu 4 lựa chọn, `answer` 0–3, `explanation`, `citation`. `citation` phải là chuỗi con của một chunk (so khớp không phân biệt hoa thường). Câu không bám nguồn thì bỏ. JSON hỏng hoặc còn 0 câu thì thử lại một lần.
+3. `study/cards.py`: mặt trước, mặt sau, `citation` cùng luật bám nguồn.
+4. `AskWorker.make_quiz(document_id, n)` và `make_cards(document_id, n)` trong `hold()`, rồi `save` SQLite.
+5. UI: nút "Tạo quiz" và "Tạo thẻ" theo tài liệu đang chọn. Quiz: chọn đáp án, hiện điểm và giải thích. Thẻ: bấm để lật.
+6. Test LLM giả: JSON sai rồi đúng; câu có citation không nằm trong chunk bị loại.
 
 ## Chưa làm
-- B4 quiz và flashcard.
 - B5 giao diện sáng/tối.
 
 ## Lỗi đã biết

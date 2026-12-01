@@ -391,7 +391,7 @@ flowchart LR
   X --> P[prompts.chatml<br/>think rỗng] --> LLM[engine.py Qwen3-1.7B Q4_K_M] --> V[citations.validate<br/>bỏ k bịa, trang từ metadata]
 ```
 
-DOCX và PPTX vào cùng chỗ với PDF, qua `load_document`, rồi cùng chunker. `page_start` của đoạn sau là trang (hoặc số đoạn/slide) của phần nội dung mới, không phải của 60 token gối. Bấm trích dẫn PDF gọi `QPdfView` với chỉ số `page_start - 1`.
+DOCX và PPTX vào cùng chỗ với PDF, qua `load_document`, rồi cùng chunker. `page_start` của đoạn sau là trang (hoặc số đoạn/slide) của phần nội dung mới, không phải của 60 token gối. Bấm trích dẫn PDF gọi `QPdfView` với chỉ số `page_start - 1`. Nếu đoạn trích tìm được trên trang, app tô highlight trên bản sao tạm, không sửa file gốc.
 
 ### 10.2. Bảng module
 
@@ -406,7 +406,7 @@ DOCX và PPTX vào cùng chỗ với PDF, qua `load_document`, rồi cùng chunk
 | `index/fts.py`, `index/embedder.py`, `index/faiss_store.py` | BM25 lọc notebook; e5 có tiền tố; `IndexIDMap2(IndexFlatIP)` | FAISS đọc/ghi qua `serialize_index` để tránh lỗi đường dẫn có dấu trên Windows |
 | `retrieval/fusion.py`, `retrieval/context.py`, `retrieval/pipeline.py` | RRF, ngân sách token, `RAGPipeline.ask()` | |
 | `llm/prompts.py`, `llm/engine.py`, `llm/citations.py` | ChatML + `<think>\n\n</think>`, stream, kiểm tra `[k]` | |
-| `ui/chat_view.py`, `ui/main_window.py`, `ui/pdf_pane.py`, `ui/wrapping.py` | Một khung chat Markdown. Trích dẫn và PDF ở dưới. Danh sách xuống dòng | `answer_view` là bí danh của khung chat cho test cũ |
+| `ui/chat_view.py`, `ui/main_window.py`, `ui/pdf_pane.py`, `ui/highlight.py`, `ui/wrapping.py` | Một khung chat Markdown. Trích dẫn và PDF ở dưới. Highlight trên bản sao | `answer_view` là bí danh của khung chat cho test cũ |
 | `cli.py` | `add`, `ask`, `list` | Dùng để thử và demo không cần UI |
 
 ### 10.3. Khác thiết kế ở đâu, vì sao

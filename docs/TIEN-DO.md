@@ -10,7 +10,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - B1. Token hiện dần, hủy, thời gian dưới câu. Commit `640db13`.
 - B2. Tóm tắt và ba câu gợi ý, cache SQLite. Commit `3776ed0`.
 - B3. Tô đoạn trích trên bản sao PDF, file gốc không đổi. Commit `02ae3e4`.
-- B4. Quiz và flashcard, bỏ mục không bám chunk, lưu SQLite. Commit ghi ở lần đẩy này.
+- B4. Quiz và flashcard, bỏ mục không bám chunk, lưu SQLite. Commit `971c948`.
 
 ## Đang làm
 

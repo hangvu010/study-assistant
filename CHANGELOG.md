@@ -4,6 +4,39 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: các mục P0 còn lại, trên đúng mã MVP
+
+Mã gốc trong zip là nguồn. Các mục dưới đây gắn lên layout `src/study_assistant`, không viết lại pipeline.
+
+#### Đã thêm
+- Bấm trích dẫn PDF mở đúng trang trong `QPdfView` (`ui/pdf_pane.py`). DOCX/PPTX hiện nhãn và đoạn chữ, vì `QPdfView` không mở được hai định dạng đó.
+- Bảng `messages`: lịch sử hỏi đáp theo notebook, hiện lại khi chọn sổ.
+- Loader `ingest/loaders/docx.py` (heading + số đoạn) và `pptx.py` (số slide), đi qua `load_document`.
+- `IngestWorker` và `AskWorker` trên hai QThread, nút Hủy. `ModelManager.hold()` và khóa file FAISS để llama.cpp không bị gọi từ hai luồng cùng lúc. e5-small vẫn là model nhẹ.
+- `scripts/bench_llm.py`. `scripts/check_env.py` in thêm driver và VRAM trống khi có `nvidia-smi`.
+
+#### Đã sửa
+- `page_start`: phần gối 60 token đứng đầu đoạn sau. Trước đây `min()` trên cả đoạn kéo `page_start` về trang của phần gối. Giờ lấy trang của các mẩu sau phần gối.
+
+#### Kết quả test trên máy này
+Máy: hostname `cursor`, `Linux-6.12.113+-x86_64-with-glibc2.39`, Python 3.12.3, llama-cpp-python 0.3.36 bản CPU. Không có `nvidia-smi`.
+
+- `pytest` (gồm test model): **50 passed in 146.37s**. Trong đó cổng MVP: **10/10** trích đúng trang, **3/3** từ chối. Nạp PDF mẫu 4 trang: 4,9 giây. `peak_rss_mb` của lần chạy cổng đó: 3858 (cùng tiến trình với e5, torch và Qwen). File: `eval/results/mvp_cursor.json`.
+- `pytest -m model`: **5 passed in 145.05s**.
+
+#### Số đo `scripts/bench_llm.py` (cùng máy, một lượt sinh, prompt 60 token)
+File: `eval/results/bench_cursor.json`.
+
+- Thời gian tới token đầu: 0,414 giây.
+- Tốc độ giải mã: 11,02 token/giây, tính bằng `(answer_tokens - 1) / (total - ttft)`. Câu dài 128 token, tổng 11,939 giây.
+- RSS trước khi nạp model: 14,8 MB. RSS lúc model còn mở: 2373,7 MB. RSS sau `close()`: 123,6 MB. `ru_maxrss` của tiến trình bench: 2317,6 MB.
+- VRAM: null, vì không có `nvidia-smi`. Không điền số của GTX 1650.
+
+#### Còn mở
+- Chưa chạy trên Windows 11 của Vũ Hà: cài wheel, `QPdfView` với driver GTX 1650, đường dẫn `D:\Tài liệu\...` trên NTFS, llama-cpp bản Vulkan/CUDA, VRAM thật.
+- TXT/MD chưa có.
+- Hủy cắt được giữa các bước và giữa các token, không cắt được một lần `encode` đang chạy.
+
 ### 25/11/2026: MVP (P0) chạy được trên máy box (Linux, CPU)
 
 #### Đã thêm

@@ -4,7 +4,7 @@
 
 Đồ án môn *Phát triển phần mềm ứng dụng trên nền tảng desktop*. Hạn nộp dự kiến: 15/12/2026.
 
-> **Trạng thái (25/11/2026): MVP (P0) đã chạy và có test trên máy Linux của trợ lý (CPU).** Chưa chạy trên Windows 11 của Vũ Hà. Hiện chỉ hỗ trợ PDF; DOCX/PPTX/TXT/MD, bấm trích dẫn mở trang, lịch sử chat là các task sau MVP.
+> **Trạng thái (01/12/2026): MVP gốc cộng các mục P0 tiếp theo, đã chạy test trên máy Linux `cursor` (CPU, không có nvidia-smi).** Chưa chạy trên Windows 11 của Vũ Hà. Đã có PDF, DOCX, PPTX, bấm trích dẫn PDF mở đúng trang (`QPdfView`), lịch sử chat trong SQLite, hai luồng nạp/hỏi và nút Hủy. TXT/MD vẫn chưa.
 
 ![Giao diện MVP chạy trên máy box](docs/img/mvp-ui-box.png)
 
@@ -33,6 +33,7 @@ pip install -e .
 # 5. Tải model (cần internet MỘT lần, ~1,6 GB), rồi kiểm tra môi trường
 python scripts/download_models.py
 python scripts/check_env.py
+python scripts/bench_llm.py
 ```
 
 Cần có **Microsoft Visual C++ Redistributable 2015–2022 x64** (llama-cpp-python và faiss cần).
@@ -67,11 +68,11 @@ Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) v�
 | Thứ tự | Module | Học được gì |
 |---|---|---|
 | 1 | `ingest/loaders/pdf.py` + `ingest/normalize.py` | Đọc PDF theo trang, NFC tiếng Việt |
-| 2 | `ingest/chunker.py` | Chia đoạn 450/60 theo câu và tiêu đề |
+| 2 | `ingest/chunker.py` | Chia đoạn 450/60 theo câu và tiêu đề. `page_start` là trang của phần mới, không phải trang của phần gối |
 | 3 | `storage/migrations/0001_init.sql` + `storage/db.py` + `index/fts.py` + `nlp/vi_tokenize.py` | SQLite, FTS5 BM25, tách từ |
 | 4 | `index/embedder.py` + `index/faiss_store.py` + `retrieval/fusion.py` | Vector, cosine, RRF |
 | 5 | `llm/prompts.py` + `llm/engine.py` + `llm/citations.py` + `retrieval/pipeline.py` | Prompt, Qwen3, trích dẫn, từ chối |
-| 6 | `ui/workers.py` + `ui/main_window.py` | PySide6, QThread, signal/slot |
+| 6 | `ui/workers.py` + `ui/main_window.py` + `ui/pdf_pane.py` | Hai QThread, nút Hủy, bấm trích dẫn mở `QPdfView` |
 
 ## Công nghệ
 

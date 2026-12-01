@@ -371,7 +371,7 @@ Ngân sách token trong prompt: hệ thống khoảng 200 + ngữ cảnh 2000–
 - `Embedder` nhận bất kỳ model sentence-transformers nào; `vector_indexes` tách theo model nên đổi model không trộn vector.
 - `LLMEngine` có thể thay bằng server `llama-server` cục bộ nếu cần tách tiến trình.
 
-## 10. Hiện trạng code MVP (25/11/2026)
+## 10. Hiện trạng code (cập nhật 01/12/2026, trên nền MVP 25/11)
 
 Phần này mô tả **code đang có**, khác bản thiết kế đầy đủ ở trên ở đâu và vì sao. Mục tiêu MVP: nhỏ, dễ đọc, Vũ Hà giải thích được từng module khi bảo vệ.
 
@@ -391,29 +391,31 @@ flowchart LR
   X --> P[prompts.chatml<br/>think rỗng] --> LLM[engine.py Qwen3-1.7B Q4_K_M] --> V[citations.validate<br/>bỏ k bịa, trang từ metadata]
 ```
 
+DOCX và PPTX vào cùng chỗ với PDF, qua `load_document`, rồi cùng chunker. `page_start` của đoạn sau là trang (hoặc số đoạn/slide) của phần nội dung mới, không phải của 60 token gối. Bấm trích dẫn PDF gọi `QPdfView` với chỉ số `page_start - 1`.
+
 ### 10.2. Bảng module
 
 | File | Dòng lệnh chính | Ghi chú |
 |---|---|---|
 | `config.py` | hằng số: 450/60, 10/10/5, k=60, 2400, ngưỡng 0,80, tham số Qwen | Một chỗ duy nhất để đổi số |
-| `core/types.py` | `Page`, `Chunk`, `Hit`, `Source`, `Answer` | Gọn hơn thiết kế (bỏ `Locator`/`Block` vì MVP chỉ có PDF) |
+| `core/types.py` | `Page`, `Chunk`, `Hit`, `Source`, `Answer` | PDF dùng số trang. DOCX/PPTX thêm `label` / `locator`, không thêm lớp `Block` riêng |
 | `core/model_manager.py` | `get("llm")` giải phóng model nặng khác trước khi nạp | e5-small coi là nhẹ (đúng mục 4) |
-| `storage/migrations/0001_init.sql`, `storage/db.py` | 3 bảng + FTS5 + 2 trigger, hàm SQL viết tay | Không dùng ORM |
-| `ingest/loaders/pdf.py`, `ingest/normalize.py`, `ingest/chunker.py`, `ingest/service.py` | Đọc → làm sạch → chia → tách từ → lưu → embedding | FAISS chỉ ghi sau khi SQLite commit; lỗi embedding thì xoá tài liệu vừa thêm |
+| `storage/migrations/0001_init.sql`, `storage/db.py` | 3 bảng gốc + FTS5 + bảng `messages`, cột `chunks.locator` và `documents.kind` | Không dùng ORM. Cột mới thêm trong `connect()`, chạy lại không lỗi |
+| `ingest/loaders/pdf.py`, `docx.py`, `pptx.py`, `ingest/normalize.py`, `ingest/chunker.py`, `ingest/service.py` | Đọc → làm sạch (PDF) → chia → tách từ → lưu → embedding | `page_start` bỏ qua phần gối. FAISS chỉ ghi sau khi SQLite commit |
 | `nlp/vi_tokenize.py`, `nlp/token_counter.py` | Tách từ + chuyển câu hỏi thành truy vấn FTS5 an toàn; đếm token e5 bằng `tokenizer.json` | Có danh sách từ dừng ngắn cho câu hỏi |
 | `index/fts.py`, `index/embedder.py`, `index/faiss_store.py` | BM25 lọc notebook; e5 có tiền tố; `IndexIDMap2(IndexFlatIP)` | FAISS đọc/ghi qua `serialize_index` để tránh lỗi đường dẫn có dấu trên Windows |
 | `retrieval/fusion.py`, `retrieval/context.py`, `retrieval/pipeline.py` | RRF, ngân sách token, `RAGPipeline.ask()` | |
 | `llm/prompts.py`, `llm/engine.py`, `llm/citations.py` | ChatML + `<think>\n\n</think>`, stream, kiểm tra `[k]` | |
-| `ui/workers.py`, `ui/main_window.py`, `app.py`, `__main__.py` | Cửa sổ tối giản + **một** `BackendWorker` trên một QThread | |
+| `ui/workers.py`, `ui/main_window.py`, `ui/pdf_pane.py`, `app.py`, `__main__.py` | `IngestWorker` và `AskWorker` trên hai QThread, nút Hủy, bấm trích dẫn mở `QPdfView` | Test giao diện cũ vẫn tiêm một `BackendWorker` |
 | `cli.py` | `add`, `ask`, `list` | Dùng để thử và demo không cần UI |
 
 ### 10.3. Khác thiết kế ở đâu, vì sao
 
 | Thiết kế (mục 2–6) | Code MVP | Lý do |
 |---|---|---|
-| `IngestWorker` + `ChatWorker` hai luồng | Một `BackendWorker` trên một QThread | Đơn giản nhất; llama.cpp và kết nối SQLite chỉ dùng ở một luồng. Hệ quả: đang nạp PDF thì phải đợi xong mới hỏi được |
+| `IngestWorker` + `ChatWorker` hai luồng | `IngestWorker` và `AskWorker`, mỗi luồng một kết nối SQLite | Đã tách để hỏi trong lúc nạp. `ModelManager.hold()` và khóa file FAISS giữ llama.cpp và chỉ mục không bị gọi song song |
 | FAISS 1 file / notebook / **model** + bảng `vector_indexes`, `models` | 1 file / notebook, chưa có 2 bảng đó | MVP chỉ có một model embedding. Thêm lại khi làm T25 (đổi model embedding) |
-| Bảng chat, citations, settings | Chưa có | Thuộc T14 (lịch sử chat) |
+| Bảng chat, citations, settings | Có bảng `messages` (câu hỏi, câu trả lời, JSON trích dẫn). Chưa có bảng settings | Lịch sử theo notebook, hiện lại khi chọn sổ |
 | Ngưỡng bằng chứng (chưa ghi số) | `MIN_DENSE_SCORE = 0,80` trên cosine e5 của đoạn giống nhất | Đo trên PDF mẫu: câu có đáp án ≥ 0,837, câu ngoài tài liệu ≤ 0,777 [box]. Phải hiệu chỉnh lại trên benchmark thật |
 | Từ chối 2 lớp | Lớp 1: cổng cosine (không gọi LLM). Lớp 2: LLM viết đúng câu từ chối → `refused=True` | Đã test cả hai lớp riêng rẽ (`test_mvp.py`) |
-| Loader DOCX/PPTX/TXT/MD, QPdfView | Chưa | Sau MVP (T14, T17) |
+| Loader DOCX/PPTX/TXT/MD, QPdfView | DOCX (heading + số đoạn), PPTX (số slide) và `QPdfView` đã có. TXT/MD chưa | PDF vẫn là đường đã đo 10/10 trang. DOCX/PPTX chưa đưa vào cổng MVP |

@@ -1,0 +1,4 @@
+# Gói nặng, cài khi máy đã đủ chỗ. Không bắt buộc để chạy test.
+# sentence-transformers kéo torch. llama-cpp-python là bản CPU.
+sentence-transformers>=3.0
+llama-cpp-python>=0.3

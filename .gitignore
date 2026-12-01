@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+data/
+*.sqlite
+models/
+eval/results/*.json
+.ruff_cache/

@@ -8,7 +8,9 @@ Gom việc nạp model về một chỗ thì chỉ cần kiểm tra quy tắc �
 nên được coi là "nhẹ", được phép ở cạnh LLM (xem docs/02-kien-truc.md mục 4).
 """
 import gc
+import threading
 from collections.abc import Callable
+from contextlib import contextmanager
 
 
 def _load_llm():
@@ -29,20 +31,36 @@ class ModelManager:
             "embedding": (_load_embedder, False),
         }
         self._loaded: dict[str, object] = {}
+        # RLock: luồng nạp và luồng hỏi cùng gọi get(); llama.cpp không chịu được hai lời gọi song song.
+        self._lock = threading.RLock()
+
+    @contextmanager
+    def hold(self):
+        """Giữ khóa suốt một lần embed hoặc một lần sinh chữ."""
+        self._lock.acquire()
+        try:
+            yield
+        finally:
+            self._lock.release()
 
     def get(self, name: str):
         """Trả về model đã nạp; chưa nạp thì nạp. Nếu là model nặng: giải phóng model nặng khác trước."""
-        if name in self._loaded:
+        with self._lock:
+            if name in self._loaded:
+                return self._loaded[name]
+            loader, heavy = self._loaders[name]
+            if heavy:
+                for other in list(self._loaded):
+                    if self._loaders[other][1]:
+                        self.release(other)
+            self._loaded[name] = loader()
             return self._loaded[name]
-        loader, heavy = self._loaders[name]
-        if heavy:
-            for other in list(self._loaded):
-                if self._loaders[other][1]:
-                    self.release(other)
-        self._loaded[name] = loader()
-        return self._loaded[name]
 
     def release(self, name: str) -> None:
+        with self._lock:
+            self._release_unlocked(name)
+
+    def _release_unlocked(self, name: str) -> None:
         model = self._loaded.pop(name, None)
         if model is not None and hasattr(model, "close"):
             model.close()

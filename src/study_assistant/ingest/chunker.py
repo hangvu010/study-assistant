@@ -33,6 +33,7 @@ class _Unit:
     new_paragraph: bool  # mẩu này mở đầu một đoạn văn mới -> nối bằng xuống dòng
     heading: bool
     n_tokens: int
+    label: str = ""
 
 
 def is_heading(paragraph: str) -> bool:
@@ -74,9 +75,19 @@ def _make_units(pages: list[Page], count, size: int) -> list[_Unit]:
             first = True
             for sentence in sentences:
                 for piece in _split_long(sentence, count, size):
-                    units.append(_Unit(piece, page.number, first, heading, count(piece)))
+                    units.append(_Unit(piece, page.number, first, heading, count(piece), page.label))
                     first = False
     return units
+
+
+def _locator(body: list[_Unit]) -> str:
+    """Nhãn của phần nội dung mới. PDF không gắn nhãn nên trả về chuỗi rỗng."""
+    labels = [u.label for u in body if u.label]
+    if not labels:
+        return ""
+    if all(item.startswith("slide ") for item in labels) and labels[0] != labels[-1]:
+        return f"{labels[0]}–{labels[-1].removeprefix('slide ')}"
+    return labels[0]
 
 
 def _join(units: list[_Unit]) -> str:
@@ -107,7 +118,7 @@ def _overlap_tail(units: list[_Unit], overlap: int, count) -> list[_Unit]:
     if not kept:
         return []
     text = " ".join(kept)
-    return [_Unit(text, last.page, False, False, count(text))]
+    return [_Unit(text, last.page, False, False, count(text), last.label)]
 
 
 def chunk_pages(pages: list[Page], count: Callable[[str], int],
@@ -122,8 +133,13 @@ def chunk_pages(pages: list[Page], count: Callable[[str], int],
         nonlocal current, n_overlap, tokens
         if len(current) > n_overlap:  # chỉ lưu nếu có nội dung mới, không chỉ toàn phần lặp
             text = _join(current)
-            pages_in = [u.page for u in current]
-            chunks.append(Chunk(text, min(pages_in), max(pages_in), count(text)))
+            # Phần gối đứng ở đầu current. Nếu lấy min() trên cả đoạn, page_start
+            # bị kéo về trang của phần gối dù nội dung mới đã sang trang sau.
+            body = current[n_overlap:]
+            body_pages = [u.page for u in body]
+            chunks.append(Chunk(
+                text, min(body_pages), max(u.page for u in current), count(text), _locator(body),
+            ))
         current = _overlap_tail(current, overlap, count) if keep_overlap else []
         n_overlap = len(current)
         tokens = sum(u.n_tokens for u in current)

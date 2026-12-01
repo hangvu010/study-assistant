@@ -8,9 +8,11 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Page:
-    """Một trang PDF sau khi trích chữ. number đếm từ 1 như số trang người đọc thấy."""
+    """Một trang PDF, một đoạn DOCX, hoặc một slide. number đếm từ 1."""
     number: int
     text: str
+    # Nhãn trích dẫn riêng (DOCX: "Chương 1 · đoạn 4", PPTX: "slide 2"). PDF để trống.
+    label: str = ""
 
 
 @dataclass
@@ -20,6 +22,8 @@ class Chunk:
     page_start: int
     page_end: int
     n_tokens: int
+    # Rỗng với PDF (UI ghép "trang a–b"). DOCX/PPTX ghi nhãn của phần nội dung mới.
+    label: str = ""
 
 
 @dataclass
@@ -39,8 +43,13 @@ class Source:
     page_start: int
     page_end: int
     text: str = ""
+    path: str = ""
+    locator: str = ""
 
     def page_label(self) -> str:
+        # DOCX/PPTX đã có nhãn riêng. PDF để locator rỗng và ghép từ số trang trong CSDL.
+        if self.locator:
+            return self.locator
         if self.page_start == self.page_end:
             return f"trang {self.page_start}"
         return f"trang {self.page_start}–{self.page_end}"

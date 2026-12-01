@@ -7,6 +7,7 @@ Các bước của ask():
   4. Hợp nhất bằng RRF, giữ 5 đoạn.
   5. Ghép ngữ cảnh có đánh số nguồn, gọi Qwen3, kiểm tra trích dẫn.
 """
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -32,13 +33,17 @@ class RAGPipeline:
     def retrieve(self, notebook_id: int, question: str) -> tuple[list[Hit], list[Hit], list[Hit]]:
         """Trả về (5 đoạn sau RRF, kết quả BM25, kết quả vector). Tách riêng để test và đánh giá."""
         bm25_hits = fts.search(self.conn, notebook_id, question, k=config.TOP_K_EACH)
-        query_vec = self.models.get_embedder().encode_query(question)
+        with self.models.hold():
+            query_vec = self.models.get_embedder().encode_query(question)
         dense_hits = faiss_store.search(self.faiss_dir, notebook_id, query_vec, k=config.TOP_K_EACH)
         fused = rrf([bm25_hits, dense_hits], top_n=config.TOP_K_EACH)[: config.TOP_K_FINAL]
         return fused, bm25_hits, dense_hits
 
     def ask(self, notebook_id: int, question: str,
-            on_token: Callable[[str], None] | None = None) -> Answer:
+            on_token: Callable[[str], None] | None = None,
+            cancel: threading.Event | None = None) -> Answer:
+        if cancel is not None and cancel.is_set():
+            return Answer("Đã hủy.", stats={"cancelled": True})
         t0 = time.perf_counter()
         fused, _bm25_hits, dense_hits = self.retrieve(notebook_id, question)
         retrieval_ms = round((time.perf_counter() - t0) * 1000)
@@ -46,20 +51,45 @@ class RAGPipeline:
 
         # Lớp từ chối 1: không có đoạn nào đủ giống câu hỏi -> không hỏi LLM (tránh bịa).
         if not fused or best_dense < self.min_dense_score:
-            return Answer(config.REFUSAL_TEXT, refused=True,
-                          stats={"retrieval_ms": retrieval_ms, "best_dense": round(best_dense, 4),
-                                 "reason": "không đủ bằng chứng"})
+            answer = Answer(config.REFUSAL_TEXT, refused=True,
+                            stats={"retrieval_ms": retrieval_ms, "best_dense": round(best_dense, 4),
+                                   "reason": "không đủ bằng chứng"})
+            self._remember(notebook_id, question, answer)
+            return answer
 
         found = db.get_sources(self.conn, [h.chunk_id for h in fused])
         ranked = [found[h.chunk_id] for h in fused if h.chunk_id in found]
-        llm = self.models.get_llm()
-        context, used = build_context(ranked, llm.count_tokens)
-        prompt = prompts.chatml(prompts.SYSTEM_PROMPT, prompts.user_message(context, question))
-        raw, gen_stats = llm.generate(prompt, on_token=on_token)
+        with self.models.hold():
+            if cancel is not None and cancel.is_set():
+                return Answer("Đã hủy.", stats={"cancelled": True, "retrieval_ms": retrieval_ms})
+            llm = self.models.get_llm()
+            context, used = build_context(ranked, llm.count_tokens)
+            prompt = prompts.chatml(prompts.SYSTEM_PROMPT, prompts.user_message(context, question))
+            raw, gen_stats = llm.generate(prompt, on_token=on_token, cancel=cancel)
+        if cancel is not None and cancel.is_set():
+            # Câu dở không ghi vào lịch sử, để lần hỏi sau không mang nửa câu bị cắt.
+            return Answer("Đã hủy.", stats={**gen_stats, "cancelled": True, "retrieval_ms": retrieval_ms})
 
         # Lớp từ chối 2: LLM tự nói tài liệu không có thông tin. validate() nhận ra câu đó.
         answer = citations.validate(raw, used)
         answer.stats.update(gen_stats)
         answer.stats.update({"retrieval_ms": retrieval_ms, "best_dense": round(best_dense, 4),
                              "chunk_ids": [s.chunk_id for s in used]})
+        self._remember(notebook_id, question, answer)
         return answer
+
+    def _remember(self, notebook_id: int, question: str, answer: Answer) -> None:
+        db.add_message(self.conn, notebook_id, "user", question, [])
+        payload = [
+            {
+                "marker": src.marker,
+                "chunk_id": src.chunk_id,
+                "title": src.document_title,
+                "path": src.path,
+                "page_start": src.page_start,
+                "page_end": src.page_end,
+                "locator": src.locator,
+            }
+            for src in answer.citations
+        ]
+        db.add_message(self.conn, notebook_id, "assistant", answer.text, payload)

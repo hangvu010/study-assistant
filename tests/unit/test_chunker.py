@@ -60,6 +60,18 @@ def test_very_long_sentence_is_split():
     assert len(chunks) >= 3
 
 
+def test_overlap_does_not_pull_page_start_backward():
+    # Trang 1 khít một đoạn. Đoạn sau vẫn chứa vài chữ gối của trang 1,
+    # nhưng nội dung mới nằm ở trang 2 nên page_start phải là 2.
+    page1 = " ".join(f"p{i}." for i in range(10))
+    page2 = "moi mot hai ba."
+    chunks = chunk_pages([Page(1, page1), Page(2, page2)], word_counter, size=10, overlap=3)
+    assert chunks[0].page_start == 1
+    assert any(token.startswith("p") for token in chunks[1].text.split())
+    assert "moi" in chunks[1].text
+    assert chunks[1].page_start == 2
+
+
 def test_heading_detection():
     assert is_heading("Chương 3. Tìm kiếm nhị phân")
     assert is_heading("2.3 Quicksort")

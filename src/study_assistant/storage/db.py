@@ -1,8 +1,9 @@
-"""Kết nối SQLite và các hàm đọc/ghi notebook, tài liệu, đoạn văn.
+"""Kết nối SQLite và các hàm đọc/ghi notebook, tài liệu, đoạn văn, lịch sử chat.
 
 VÌ SAO SQLite: chỉ là 1 file, có sẵn trong Python, không cần cài server, chạy offline.
 VÌ SAO viết SQL trực tiếp (không dùng ORM): ít "phép thuật", đọc code là thấy câu lệnh chạy gì.
 """
+import json
 import sqlite3
 from pathlib import Path
 
@@ -19,7 +20,32 @@ def connect(path: Path | str) -> sqlite3.Connection:
     if str(path) != ":memory:":
         conn.execute("PRAGMA journal_mode = WAL")  # luồng UI đọc được trong khi luồng nền đang ghi
     conn.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Cột và bảng thêm sau MVP. Chạy lại nhiều lần không được lỗi."""
+    chunk_cols = {row["name"] for row in conn.execute("PRAGMA table_info(chunks)")}
+    if "locator" not in chunk_cols:
+        conn.execute("ALTER TABLE chunks ADD COLUMN locator TEXT NOT NULL DEFAULT ''")
+    doc_cols = {row["name"] for row in conn.execute("PRAGMA table_info(documents)")}
+    if "kind" not in doc_cols:
+        conn.execute("ALTER TABLE documents ADD COLUMN kind TEXT NOT NULL DEFAULT 'pdf'")
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS messages (
+            id INTEGER PRIMARY KEY,
+            notebook_id INTEGER NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+            content TEXT NOT NULL,
+            citations_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_messages_notebook ON messages(notebook_id);
+        """
+    )
+    conn.commit()
 
 
 # ---------- Notebook ----------
@@ -52,10 +78,12 @@ def find_document(conn: sqlite3.Connection, notebook_id: int, sha256: str) -> in
     return row["id"] if row else None
 
 
-def add_document(conn, notebook_id: int, title: str, path: str, sha256: str, n_pages: int) -> int:
+def add_document(conn, notebook_id: int, title: str, path: str, sha256: str, n_pages: int,
+                 kind: str = "pdf") -> int:
     cur = conn.execute(
-        "INSERT INTO documents(notebook_id, title, path, sha256, n_pages) VALUES (?, ?, ?, ?, ?)",
-        (notebook_id, title, path, sha256, n_pages),
+        "INSERT INTO documents(notebook_id, title, path, sha256, n_pages, kind)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (notebook_id, title, path, sha256, n_pages, kind),
     )
     return cur.lastrowid
 
@@ -66,7 +94,8 @@ def set_document_status(conn, document_id: int, status: str) -> None:
 
 def list_documents(conn, notebook_id: int) -> list[sqlite3.Row]:
     return conn.execute(
-        "SELECT id, title, n_pages, status FROM documents WHERE notebook_id = ? ORDER BY id",
+        "SELECT id, title, n_pages, status, kind, path FROM documents"
+        " WHERE notebook_id = ? ORDER BY id",
         (notebook_id,),
     ).fetchall()
 
@@ -79,9 +108,11 @@ def insert_chunks(conn, notebook_id: int, document_id: int,
     ids = []
     for i, (ch, seg) in enumerate(zip(chunks, segmented)):
         cur = conn.execute(
-            "INSERT INTO chunks(notebook_id, document_id, ord, text, text_seg, page_start, page_end, n_tokens)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (notebook_id, document_id, i, ch.text, seg, ch.page_start, ch.page_end, ch.n_tokens),
+            "INSERT INTO chunks(notebook_id, document_id, ord, text, text_seg,"
+            " page_start, page_end, n_tokens, locator)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (notebook_id, document_id, i, ch.text, seg, ch.page_start, ch.page_end, ch.n_tokens,
+             ch.label),
         )
         ids.append(cur.lastrowid)
     return ids
@@ -93,14 +124,32 @@ def get_sources(conn, chunk_ids: list[int]) -> dict[int, Source]:
         return {}
     marks = ",".join("?" * len(chunk_ids))
     rows = conn.execute(
-        f"SELECT c.id, c.text, c.page_start, c.page_end, d.title FROM chunks c"
+        f"SELECT c.id, c.text, c.page_start, c.page_end, c.locator, d.title, d.path FROM chunks c"
         f" JOIN documents d ON d.id = c.document_id WHERE c.id IN ({marks})",
         chunk_ids,
     ).fetchall()
     return {
-        r["id"]: Source(0, r["id"], r["title"], r["page_start"], r["page_end"], r["text"])
+        r["id"]: Source(
+            0, r["id"], r["title"], r["page_start"], r["page_end"], r["text"], r["path"], r["locator"],
+        )
         for r in rows
     }
+
+
+def add_message(conn, notebook_id: int, role: str, content: str, citations: list[dict]) -> None:
+    conn.execute(
+        "INSERT INTO messages(notebook_id, role, content, citations_json) VALUES (?, ?, ?, ?)",
+        (notebook_id, role, content, json.dumps(citations, ensure_ascii=False)),
+    )
+    conn.commit()
+
+
+def list_messages(conn, notebook_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, role, content, citations_json, created_at FROM messages"
+        " WHERE notebook_id = ? ORDER BY id",
+        (notebook_id,),
+    ).fetchall()
 
 
 def count_chunks(conn, notebook_id: int) -> int:

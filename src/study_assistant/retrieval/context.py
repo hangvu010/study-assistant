@@ -22,6 +22,9 @@ def build_context(sources: list[Source], count: Callable[[str], int],
         if total + n > budget:
             continue  # đoạn này quá dài so với chỗ còn lại -> bỏ, thử đoạn sau (ngắn hơn)
         blocks.append(block)
-        used.append(Source(marker, src.chunk_id, src.document_title, src.page_start, src.page_end, src.text))
+        used.append(Source(
+            marker, src.chunk_id, src.document_title, src.page_start, src.page_end, src.text,
+            src.path, src.locator,
+        ))
         total += n
     return "\n\n".join(blocks), used

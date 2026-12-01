@@ -10,7 +10,7 @@ import sys
 
 from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
-from study_assistant.ingest.service import ingest_pdf
+from study_assistant.ingest.service import ingest_file
 from study_assistant.retrieval.pipeline import RAGPipeline
 from study_assistant.storage import db
 
@@ -20,9 +20,9 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="study-assistant-cli")
     sub = parser.add_subparsers(dest="command", required=True)
-    p_add = sub.add_parser("add", help="Nạp file PDF vào notebook")
+    p_add = sub.add_parser("add", help="Nạp PDF, DOCX hoặc PPTX vào notebook")
     p_add.add_argument("--notebook", required=True)
-    p_add.add_argument("pdf")
+    p_add.add_argument("path")
     p_ask = sub.add_parser("ask", help="Hỏi trong một notebook")
     p_ask.add_argument("--notebook", required=True)
     p_ask.add_argument("question")
@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
 
     notebook_id = db.create_notebook(conn, args.notebook)
     if args.command == "add":
-        result = ingest_pdf(conn, models, notebook_id, args.pdf,
+        result = ingest_file(conn, models, notebook_id, args.path,
                             progress=lambda pct, msg: print(f"  {pct:3d}% {msg}"))
         print(result)
         return 0

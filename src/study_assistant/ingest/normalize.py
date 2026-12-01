@@ -29,7 +29,7 @@ def normalize_pages(pages: list[Page]) -> list[Page]:
     Quy tắc đơn giản: đoạn ngắn (< 80 ký tự) xuất hiện ở >= 60% số trang thì coi là
     header/footer. Chỉ áp dụng khi có từ 3 trang trở lên, vì ít trang thì không đủ căn cứ.
     """
-    cleaned = [Page(p.number, normalize_text(p.text)) for p in pages]
+    cleaned = [Page(p.number, normalize_text(p.text), p.label) for p in pages]
     if len(cleaned) < 3:
         return cleaned
 
@@ -42,5 +42,5 @@ def normalize_pages(pages: list[Page]) -> list[Page]:
     result = []
     for p in cleaned:
         kept = [para for para in p.text.split("\n\n") if _key(para) not in repeated]
-        result.append(Page(p.number, "\n\n".join(kept)))
+        result.append(Page(p.number, "\n\n".join(kept), p.label))
     return result

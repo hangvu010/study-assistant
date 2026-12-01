@@ -26,6 +26,7 @@ from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
 from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
+from study_assistant.ui.labels import citation_caption, citation_tip
 from study_assistant.ui.pdf_pane import PdfPane
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
 from study_assistant.ui.wrapping import WrappingList, wrap_text_edit
@@ -232,12 +233,15 @@ class MainWindow(QMainWindow):
         self.citations.clear()
         for src in sources:
             self._add_citation_item(
-                f"[{src.marker}] {src.document_title} – {src.page_label()}",
-                src.path, src.page_start, src.text,
+                citation_caption(
+                    path=src.path, title=src.document_title, locator=src.locator,
+                    page_start=src.page_start, page_end=src.page_end,
+                ),
+                src.path, src.page_start, src.text, citation_tip(src.chunk_id),
             )
 
-    def _add_citation_item(self, text: str, path: str, page, quote: str) -> None:
-        item = self.citations.add_wrapped(text)
+    def _add_citation_item(self, text: str, path: str, page, quote: str, tip: str = "") -> None:
+        item = self.citations.add_wrapped(text, tip)
         item.setData(Qt.ItemDataRole.UserRole, path)
         item.setData(Qt.ItemDataRole.UserRole + 1, page)
         item.setData(Qt.ItemDataRole.UserRole + 2, quote)
@@ -258,10 +262,15 @@ class MainWindow(QMainWindow):
             if row["role"] == "assistant" and row["citations_json"] not in ("", "[]"):
                 self.citations.clear()
                 for raw in json.loads(row["citations_json"]):
-                    locator = raw.get("locator") or _page_text(raw["page_start"], raw["page_end"])
                     self._add_citation_item(
-                        f"[{raw['marker']}] {raw['title']} – {locator}",
+                        citation_caption(
+                            path=raw.get("path", ""), title=raw.get("title", ""),
+                            locator=raw.get("locator", ""),
+                            page_start=raw.get("page_start") or 1,
+                            page_end=raw.get("page_end"),
+                        ),
                         raw.get("path", ""), raw.get("page_start"), "",
+                        citation_tip(raw.get("chunk_id")),
                     )
                 break
 
@@ -299,9 +308,3 @@ class MainWindow(QMainWindow):
         elif self._models is not None:
             self._models.release_all()
         super().closeEvent(event)
-
-
-def _page_text(start, end) -> str:
-    if start == end:
-        return f"trang {start}"
-    return f"trang {start}–{end}"

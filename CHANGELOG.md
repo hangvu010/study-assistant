@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 01/12/2026: nhãn trích dẫn ngắn
+
+Danh sách hiện `tên-file · trang N`, `slide N`, hoặc mục/đoạn DOCX. Không còn tiêu đề dài và chữ "document". Mã chunk chỉ trong tooltip.
+
 ### 01/12/2026: chữ trong danh sách xuống dòng
 
 Lịch sử, trích dẫn, danh sách tài liệu và ô câu trả lời không còn thanh cuộn ngang. Test UI `test_text_areas_wrap` trên Linux offscreen.

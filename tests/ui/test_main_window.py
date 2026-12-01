@@ -71,5 +71,6 @@ def test_ask_shows_answer_and_citation_without_freezing(window, qtbot):
     with qtbot.waitSignal(window.worker.answer_ready, timeout=5000):
         pass
     assert "LIFO" in window.answer_view.toPlainText()
-    assert window.citations.item(0).text() == "[1] Bài giảng – trang 3"
+    assert window.citations.item(0).text() == "Bài giảng · trang 3"
+    assert window.citations.item(0).toolTip() == "chunk 7"
     assert window.ask_btn.isEnabled()

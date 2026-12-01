@@ -5,22 +5,20 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 ## Đã xong
 
 - A1. Xuống dòng mọi vùng chữ. Commit `4e407bf`.
+- A2. Nhãn trích dẫn ngắn. Commit ghi ở lần đẩy này.
 
 ## Đang làm
 
-- A2. Nhãn trích dẫn ngắn: tên file + `trang N` / `slide N` / mục hoặc đoạn. Mã chunk chỉ trong tooltip.
+- A3. Một khung chat (bong bóng, Markdown). Bỏ ô câu trả lời riêng để không hiện hai lần.
 
-## Bước tiếp của A2
+## Bước tiếp của A3
 
-1. Hàm thuần `citation_caption(source)` trong `ui/labels.py`.
-2. PDF: `tên.pdf · trang N`. PPTX: `tên · slide N`. DOCX: `tên · heading hoặc đoạn N`.
-3. Tooltip chứa `chunk_id`.
-4. Sửa test UI đang kỳ vọng `[1] Bài giảng – trang 3`.
-5. `pytest tests/unit/test_labels.py tests/ui/test_main_window.py` rồi commit riêng.
+1. `ChatView` một `QTextBrowser`: bong bóng user/assistant, `setMarkdown` hoặc HTML từ Markdown.
+2. Bỏ `answer_view` riêng. Test UI đọc chữ từ khung chat.
+3. Trích dẫn và PDF nằm cạnh hoặc dưới khung chat.
+4. `pytest tests/ui/test_main_window.py` rồi commit riêng.
 
 ## Chưa làm
-
-- A3 một khung chat, Markdown, không hiện câu trả lời hai lần.
 - B1 stream token, thời gian, hủy.
 - B2 tóm tắt và 3 câu gợi ý, cache SQLite.
 - B3 tô đoạn trong QPdfView.

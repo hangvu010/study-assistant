@@ -21,12 +21,15 @@ class WrappingList(QListWidget):
         self.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-    def add_wrapped(self, text: str) -> QListWidgetItem:
+    def add_wrapped(self, text: str, tip: str = "") -> QListWidgetItem:
         item = QListWidgetItem(text)
         label = QLabel(text)
         label.setWordWrap(True)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         label.setMargin(2)
+        if tip:
+            item.setToolTip(tip)
+            label.setToolTip(tip)
         self.addItem(item)
         self.setItemWidget(item, label)
         self._fit(item, label)

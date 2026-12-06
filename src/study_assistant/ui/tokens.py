@@ -41,17 +41,21 @@ DARK = Palette(
 
 PALETTES = {"light": LIGHT, "dark": DARK}
 
-# Segoe UI có sẵn trên Windows 11 và đủ dấu tiếng Việt. Linux rơi về Noto Sans.
-FONT_FAMILY = '"Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif'
+# Segoe UI có sẵn trên Windows 11 và đủ dấu tiếng Việt. Máy không có thì Qt thử lần lượt các
+# font sau (Linux: Noto Sans hoặc DejaVu Sans), cuối cùng là font không chân mặc định của hệ thống.
+FONT_FAMILY = ('"Segoe UI", "Noto Sans", "Roboto", "Helvetica Neue", "Arial", "DejaVu Sans", '
+               "sans-serif")
 
 
 @dataclass(frozen=True)
 class FontScale:
-    caption: int = 11   # thanh trạng thái, chú thích
-    label: int = 12     # tiêu đề nhóm nhỏ, nút phụ
-    body: int = 13      # chữ thường
-    title: int = 15     # tiêu đề khung
-    heading: int = 18   # tiêu đề trạng thái trống
+    """Cỡ chữ tính bằng pt (điểm). Qt đổi pt theo tỉ lệ màn hình của Windows (125%, 150%),
+    nên chữ lớn lên cùng icon và ô nhập. Cỡ px thì dễ lệch so với phần còn lại."""
+    caption: float = 8.5   # thanh trạng thái, chú thích
+    label: float = 9       # tiêu đề nhóm nhỏ, nút phụ
+    body: float = 10       # chữ thường
+    title: float = 11.5    # tiêu đề khung
+    heading: float = 14    # tiêu đề trạng thái trống
 
 
 @dataclass(frozen=True)

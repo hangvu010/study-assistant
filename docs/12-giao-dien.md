@@ -35,6 +35,14 @@
 
 Hướng thiết kế: yên, nhiều chữ, giống trang sách. Không gradient, không bóng đổ, không emoji, không thẻ số liệu trang trí. Lý do chọn QSS thuần thay cho thư viện widget: `docs/adr/0003-giao-dien-qss-thuan.md`.
 
+## Windows: font và tỉ lệ màn hình (125%, 150%)
+
+- Font: `FONT_FAMILY` thử lần lượt `Segoe UI` (có sẵn trên Windows 11), `Noto Sans`, `Roboto`, `Helvetica Neue`, `Arial`, `DejaVu Sans`, rồi font không chân của hệ thống.
+- Cỡ chữ dùng **pt** (8,5 / 9 / 10 / 11,5 / 14), không dùng px: pt đi theo tỉ lệ màn hình cùng icon và khung. Khoảng cách và bo góc vẫn là px logic của Qt, Qt tự nhân theo tỉ lệ.
+- `app.configure_high_dpi()` đặt chính sách làm tròn `PassThrough` trước khi tạo `QApplication`. Mặc định Qt làm tròn 125% xuống 100% và 150% lên 200%.
+- Kiểm bằng `scripts/ui_scale_shots.py` (không cần model) với `QT_SCALE_FACTOR=1.25` hoặc `1.5` chạy offscreen. Test `tests/ui/test_scale.py` chạy hai tỉ lệ đó và kiểm: tỉ lệ thật không bị làm tròn, ảnh đúng kích thước vật lý, không nút nào bị cắt chữ. Ảnh: `docs/screenshots/scale-*.png`.
+- Chưa kiểm trên máy Windows thật: offscreen trên Linux chỉ mô phỏng tỉ lệ, font Segoe UI không có trong ảnh chụp.
+
 ## Icon
 
 18 file SVG của Lucide (ISC) ở `ui/icons/`. `ui/icons.py: icon(tên, màu)` thay `currentColor` bằng màu token rồi vẽ ra `QIcon`, nên đổi sáng/tối là icon đổi màu theo.

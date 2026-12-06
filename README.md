@@ -69,6 +69,21 @@ Chụp lại ảnh giao diện (cần model, chạy thật từ nạp PDF tới 
 python scripts/ui_smoke.py           # ảnh vào docs/screenshots/, số đo vào smoke-report.json
 ```
 
+Đo số quiz, thẻ thật sinh được và thời gian (cần model; vài phút tới hơn chục phút trên CPU):
+
+```powershell
+python scripts/bench_study.py --n 4 10     # ghi eval/results/study_<tên máy>.json
+```
+
+Chụp giao diện ở tỉ lệ màn hình Windows (không cần model, mỗi lần vài giây):
+
+```powershell
+$env:QT_QPA_PLATFORM="offscreen"; $env:QT_SCALE_FACTOR="1.25"
+python scripts/ui_scale_shots.py --tag 125     # đổi 1.25 thành 1.5 và --tag 150 cho 150%
+```
+
+App ghi nhật ký sự cố ở `data/logs/crash.log` (xem [docs/13-nhat-ky-su-co.md](docs/13-nhat-ky-su-co.md)).
+
 Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) vào `eval/results/mvp_<tên máy>.json`.
 
 ## Đọc code theo thứ tự nào
@@ -112,6 +127,7 @@ i5-11400H, GTX 1650 Max-Q 4 GB VRAM, RAM 8 GB, Windows 11, Python 3.12.4 (đã c
 | [docs/10-to-trang.md](docs/10-to-trang.md) | Tô đoạn trích trên bản sao PDF |
 | [docs/11-quiz-the.md](docs/11-quiz-the.md) | Quiz chấm điểm và thẻ lật, chỉ giữ mục bám chunk |
 | [docs/12-giao-dien.md](docs/12-giao-dien.md) | Bố cục, token thiết kế, icon, trạng thái trống/đang tải/lỗi, sáng/tối |
+| [docs/13-nhat-ky-su-co.md](docs/13-nhat-ky-su-co.md) | Nhật ký sự cố `crash.log`, vụ thoát im lặng của smoke test |
 | [docs/screenshots/](docs/screenshots/) | Ảnh chụp các luồng chính, sinh bằng `scripts/ui_smoke.py` |
 
 ## Mốc

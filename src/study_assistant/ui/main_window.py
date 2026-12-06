@@ -45,7 +45,7 @@ from study_assistant.ui.pdf_pane import PdfPane
 from study_assistant.ui.states import StatePanel
 from study_assistant.ui.study_pane import StudyPane
 from study_assistant.ui.theme import apply_theme, saved_theme
-from study_assistant.ui.tokens import SPACE, Palette, palette
+from study_assistant.ui.tokens import FONT, SPACE, Palette, palette
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
 from study_assistant.ui.wrapping import WrappingList
 
@@ -358,6 +358,7 @@ class MainWindow(QMainWindow):
             self.cards_requested.connect(self.ask_worker.make_cards)
             self.ask_worker.quiz_ready.connect(self._on_quiz)
             self.ask_worker.cards_ready.connect(self._on_cards)
+            self.ask_worker.study_progress.connect(self._on_study_progress)
 
     def _wire_ui(self) -> None:
         self.new_notebook_btn.clicked.connect(self._new_notebook)
@@ -538,7 +539,7 @@ class MainWindow(QMainWindow):
             return
         self.show_view("quiz")
         self.quiz_state.set_loading(
-            f"Đang tạo quiz từ {self._selected_title()}. Trên CPU có thể mất khoảng một phút.")
+            f"Đang tạo quiz từ {self._selected_title()}. Mỗi mục mất vài giây tới vài chục giây tùy máy.")
         self.status.setText("Đang tạo quiz...")
         self.quiz_btn.setEnabled(False)
         self.quiz_requested.emit(int(document_id), 4)
@@ -550,7 +551,7 @@ class MainWindow(QMainWindow):
             return
         self.show_view("cards")
         self.cards_state.set_loading(
-            f"Đang tạo thẻ từ {self._selected_title()}. Trên CPU có thể mất khoảng một phút.")
+            f"Đang tạo thẻ từ {self._selected_title()}. Mỗi mục mất vài giây tới vài chục giây tùy máy.")
         self.status.setText("Đang tạo thẻ...")
         self.cards_btn.setEnabled(False)
         self.cards_requested.emit(int(document_id), 6)
@@ -690,6 +691,14 @@ class MainWindow(QMainWindow):
             self.summary_state.set_loading("Đang viết tóm tắt và ba câu hỏi gợi ý...")
             self.summarize_requested.emit(int(document_id))
 
+    def _on_study_progress(self, kind: str, done: int, total: int):
+        state = self.quiz_state if kind == "quiz" else self.cards_state
+        noun = "câu" if kind == "quiz" else "thẻ"
+        if state.state == "loading":
+            state.loading_text.setText(f"Đã có {done}/{total} {noun} bám đúng tài liệu. "
+                                       "Đang viết tiếp...")
+        self.status.setText(f"Đã có {done}/{total} {noun}...")
+
     def _on_quiz(self, items):
         self.quiz_btn.setEnabled(self._selected_document() is not None)
         self.study_pane.show_quiz(items or [])
@@ -814,7 +823,7 @@ class MainWindow(QMainWindow):
             status = STATUS_TEXT.get(d["status"], d["status"])
             color = p.danger if d["status"] == "error" else p.muted
             display = (f"{html.escape(d['title'])}<br><span style='color:{color}; "
-                       f"font-size:11px'>{d['n_pages']} {unit} · {status}</span>")
+                       f"font-size:{FONT.caption}pt'>{d['n_pages']} {unit} · {status}</span>")
             item = self.documents.add_wrapped(f"{d['title']} ({d['n_pages']} {unit})",
                                               d["path"], display)
             item.setData(Qt.ItemDataRole.UserRole, d["id"])

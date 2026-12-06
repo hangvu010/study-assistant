@@ -8,7 +8,7 @@ import re
 from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import QTextBrowser
 
-from study_assistant.ui.tokens import LIGHT, Palette
+from study_assistant.ui.tokens import FONT, LIGHT, Palette
 from study_assistant.ui.wrapping import wrap_text_edit
 
 _BODY = re.compile(r"<body[^>]*>(.*)</body>", re.DOTALL | re.IGNORECASE)
@@ -102,7 +102,7 @@ def _bubble(role: str, text: str, p: Palette = LIGHT) -> str:
         f"<table width='100%' cellspacing='0' cellpadding='0' style='margin:0 0 10px 0'><tr>"
         f"<td width='3' bgcolor='{rule}'></td>"
         f"<td bgcolor='{bg}' style='padding:8px 12px; color:{p.text}'>"
-        f"<div style='font-size:11px; color:{p.muted}; font-weight:600'>{who}</div>"
+        f"<div style='font-size:{FONT.caption}pt; color:{p.muted}; font-weight:600'>{who}</div>"
         f"{markdown_fragment(text)}"
         f"</td></tr></table>"
     )

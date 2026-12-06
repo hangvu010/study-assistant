@@ -64,6 +64,7 @@ class AskWorker(QObject):
     brief_ready = Signal(object)
     quiz_ready = Signal(object)
     cards_ready = Signal(object)
+    study_progress = Signal(str, int, int)  # (quiz|cards, đã có, cần)
 
     def __init__(self, db_path=None, models: ModelManager | None = None, pipeline_factory=None):
         super().__init__()
@@ -107,31 +108,41 @@ class AskWorker(QObject):
         except Exception as exc:  # noqa: BLE001
             self.brief_ready.emit({"summary": "", "questions": [], "error": str(exc)})
 
-    def _complete(self, prompt: str) -> str:
-        text, _stats = self._models.get_llm().generate(prompt, max_tokens=700)
+    def _complete(self, prompt: str, grammar: str | None = None) -> str:
+        # Giữ khóa model từng lần gọi (vài giây), không giữ suốt cả bộ quiz: luồng nạp tài liệu
+        # vẫn chen vào embed được giữa hai lần gọi.
+        with self._models.hold():
+            text, _stats = self._models.get_llm().generate(
+                prompt, max_tokens=450, grammar=grammar)
         return text
+
+    def _run_study(self, kind: str, document_id: int, n: int, build):
+        self._cancel.clear()
+        chunks = db.chunk_texts(self._connection(), document_id, limit=None)
+        stats: dict = {}
+        items = build(
+            chunks, n, self._complete, stop=self._cancel.is_set,
+            progress=lambda done, total: self.study_progress.emit(kind, done, total),
+            stats=stats,
+        )
+        cancelled = self._cancel.is_set()
+        if items and not cancelled:
+            db.save_study_set(self._connection(), document_id, kind, items)
+        return items or [], stats
 
     @Slot(int, int)
     def make_quiz(self, document_id: int, n: int):
         try:
-            with self._models.hold():
-                chunks = db.chunk_texts(self._connection(), document_id, limit=8)
-                items = build_quiz(chunks, n, self._complete)
-            if items:
-                db.save_study_set(self._connection(), document_id, "quiz", items)
-            self.quiz_ready.emit(items or [])
+            items, _stats = self._run_study("quiz", document_id, n, build_quiz)
+            self.quiz_ready.emit(items)
         except Exception as exc:  # noqa: BLE001
             self.failed.emit(f"Lỗi khi tạo quiz: {exc}")
 
     @Slot(int, int)
     def make_cards(self, document_id: int, n: int):
         try:
-            with self._models.hold():
-                chunks = db.chunk_texts(self._connection(), document_id, limit=8)
-                cards = build_cards(chunks, n, self._complete)
-            if cards:
-                db.save_study_set(self._connection(), document_id, "cards", cards)
-            self.cards_ready.emit(cards or [])
+            cards, _stats = self._run_study("cards", document_id, n, build_cards)
+            self.cards_ready.emit(cards)
         except Exception as exc:  # noqa: BLE001
             self.failed.emit(f"Lỗi khi tạo thẻ: {exc}")
 

@@ -1,0 +1,42 @@
+{
+  "pdf": "vi_sample.pdf",
+  "machine": "Linux-6.18.66+-x86_64-with-glibc2.41",
+  "rows": [
+    {
+      "kind": "quiz",
+      "requested": 4,
+      "valid": 4,
+      "model_calls": 6,
+      "seconds": 87.8,
+      "run": 1,
+      "chunks_in_document": 4
+    },
+    {
+      "kind": "quiz",
+      "requested": 10,
+      "valid": 10,
+      "model_calls": 18,
+      "seconds": 333.6,
+      "run": 1,
+      "chunks_in_document": 4
+    },
+    {
+      "kind": "cards",
+      "requested": 4,
+      "valid": 4,
+      "model_calls": 6,
+      "seconds": 42.8,
+      "run": 1,
+      "chunks_in_document": 4
+    },
+    {
+      "kind": "cards",
+      "requested": 10,
+      "valid": 10,
+      "model_calls": 24,
+      "seconds": 183.6,
+      "run": 1,
+      "chunks_in_document": 4
+    }
+  ]
+}

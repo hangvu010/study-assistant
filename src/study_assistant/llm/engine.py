@@ -13,6 +13,16 @@ from pathlib import Path
 from study_assistant import config
 from study_assistant.llm.gpu_plan import apply_plan, open_with_cpu_fallback, resolve_runtime_plan
 
+_GRAMMARS: dict[str, object] = {}
+
+
+def _compile_grammar(text: str):
+    """Biên dịch GBNF một lần rồi nhớ lại (biên dịch lặp mỗi lần gọi là tốn thời gian)."""
+    if text not in _GRAMMARS:
+        from llama_cpp import LlamaGrammar
+        _GRAMMARS[text] = LlamaGrammar.from_string(text, verbose=False)
+    return _GRAMMARS[text]
+
 
 class LlamaEngine:
     def __init__(self, model_path: Path = config.LLM_PATH, n_ctx: int = config.N_CTX,
@@ -45,7 +55,9 @@ class LlamaEngine:
 
     def generate(self, prompt: str, on_token: Callable[[str], None] | None = None,
                  cancel: threading.Event | None = None,
-                 max_tokens: int = config.MAX_ANSWER_TOKENS) -> tuple[str, dict]:
+                 max_tokens: int = config.MAX_ANSWER_TOKENS,
+                 grammar: str | None = None) -> tuple[str, dict]:
+        """grammar: văn bản GBNF. Có thì model chỉ sinh được chuỗi khớp ngữ pháp (JSON đúng lược đồ)."""
         start = time.perf_counter()
         first_token_ms = None
         parts = []
@@ -53,6 +65,7 @@ class LlamaEngine:
             prompt, max_tokens=max_tokens, temperature=config.TEMPERATURE, top_p=config.TOP_P,
             top_k=config.TOP_K, presence_penalty=config.PRESENCE_PENALTY,
             stop=["<|im_end|>"], stream=True,
+            grammar=_compile_grammar(grammar) if grammar else None,
         )
         for piece in stream:
             token = piece["choices"][0]["text"]

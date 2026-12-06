@@ -176,10 +176,11 @@ def list_messages(conn, notebook_id: int) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def chunk_texts(conn, document_id: int, limit: int = 6) -> list[str]:
+def chunk_texts(conn, document_id: int, limit: int | None = 6) -> list[str]:
+    """limit=None lấy mọi đoạn của tài liệu (quiz và thẻ rải đều khắp tài liệu)."""
     rows = conn.execute(
         "SELECT text FROM chunks WHERE document_id = ? ORDER BY ord LIMIT ?",
-        (document_id, limit),
+        (document_id, -1 if limit is None else limit),
     ).fetchall()
     return [row["text"] for row in rows]
 

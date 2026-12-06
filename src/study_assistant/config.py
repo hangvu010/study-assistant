@@ -48,6 +48,12 @@ def db_path() -> Path:
     return DATA_DIR / "app.db"
 
 
+def logs_dir() -> Path:
+    d = DATA_DIR / "logs"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def faiss_dir() -> Path:
     d = DATA_DIR / "faiss"
     d.mkdir(parents=True, exist_ok=True)

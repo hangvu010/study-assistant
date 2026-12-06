@@ -44,13 +44,28 @@ def wait_for(signal, trigger, timeout_s: float):
     return box.get("args")
 
 
+def _rel(path: Path) -> str:
+    try:
+        return str(Path(path).resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def pump(ms: int = 300) -> None:
     loop = QEventLoop()
     QTimer.singleShot(ms, loop.quit)
     loop.exec()
 
 
-def main() -> int:
+def _main() -> int:
+    import faulthandler
+
+    # Crash nặng (segfault, abort) vẫn để lại dấu vết thay vì thoát im lặng.
+    faulthandler.enable()
+    from study_assistant import crashlog
+    from study_assistant.app import configure_high_dpi
+
+    configure_high_dpi()
     parser = argparse.ArgumentParser()
     parser.add_argument("--pdf", default=str(ROOT / "tests" / "fixtures" / "vi_sample.pdf"))
     parser.add_argument("--out", default=str(ROOT / "docs" / "screenshots"))
@@ -61,6 +76,7 @@ def main() -> int:
 
     _app = QApplication.instance() or QApplication(sys.argv)  # giữ tham chiếu suốt lần chạy
     tmp = Path(tempfile.mkdtemp(prefix="sa-smoke-"))
+    crash_log = crashlog.install(tmp / "logs")
     conn = db.connect(tmp / "app.db")
     notebook_id = db.create_notebook(conn, "Cấu trúc dữ liệu")
     conn.close()
@@ -73,7 +89,7 @@ def main() -> int:
         pump(250)
         path = out / name
         window.grab().save(str(path))
-        report["shots"].append(str(path.relative_to(ROOT)))
+        report["shots"].append(_rel(path))
 
     def step(name: str, start: float, ok: bool, **extra) -> None:
         report["steps"][name] = {"ok": ok, "seconds": round(time.perf_counter() - start, 1), **extra}
@@ -81,13 +97,18 @@ def main() -> int:
 
     t = time.perf_counter()
     window = MainWindow(db_path=tmp / "app.db", warmup=False)
+    _WINDOW.append(window)
     window.setFixedSize(1360, 860)  # nền offscreen nhỏ hơn cửa sổ, cố định để ảnh đủ rộng
     window.show()
     if hasattr(window, "apply_theme_name"):
         window.apply_theme_name("light")
     pump(300)
     shot("00-trong.png")
-    got = wait_for(window.ask_worker.warmup_done, window.ask_worker.warmup, 600)
+    # Phải đi qua signal để warmup chạy trên luồng hỏi, đúng như app thật. Gọi thẳng
+    # window.ask_worker.warmup() sẽ nạp và chạy llama.cpp trên luồng chính, rồi các câu hỏi sau
+    # lại chạy ở luồng khác: khác hẳn app thật và là nghi phạm của vụ thoát im lặng 06/12.
+    window.warmup_requested.connect(window.ask_worker.warmup)
+    got = wait_for(window.ask_worker.warmup_done, window.warmup_requested.emit, 600)
     step("khởi động model", t, got is not None, message=got[0] if got else "")
 
     t = time.perf_counter()
@@ -97,7 +118,7 @@ def main() -> int:
         if not loading["shot"]:
             loading["shot"] = True
             window.grab().save(str(out / "00-dang-nap.png"))
-            report["shots"].append("docs/screenshots/00-dang-nap.png")
+            report["shots"].append(_rel(out / "00-dang-nap.png"))
 
     window.ingest_worker.progress.connect(on_progress)
     starter = getattr(window, "start_ingest", None) or (
@@ -122,7 +143,7 @@ def main() -> int:
         if seen["n"] == 8 and not seen["shot"]:
             seen["shot"] = True
             window.grab().save(str(out / "02-dang-tra-loi.png"))
-            report["shots"].append("docs/screenshots/02-dang-tra-loi.png")
+            report["shots"].append(_rel(out / "02-dang-tra-loi.png"))
 
     window.ask_worker.token.connect(on_token)
     window.question.setText(args.question)
@@ -181,11 +202,31 @@ def main() -> int:
     (out / "smoke-report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     window.close()
+    crashlog.uninstall()
+    clean_exit = "Kết thúc bình thường" in crash_log.read_text(encoding="utf-8")
+    print("crash.log ghi nhận thoát bình thường:", clean_exit)
     failed = [name for name, s in report["steps"].items() if not s["ok"]]
     print("Ảnh:", ", ".join(report["shots"]))
     print("Bước lỗi:", ", ".join(failed) if failed else "không có")
     return 1 if failed else 0
 
+
+def main() -> int:
+    """Luôn đóng cửa sổ khi thoát, kể cả khi một bước ném lỗi.
+
+    Nguyên nhân thoát im lặng (06/12/2026): một bước lỗi làm hàm thoát khi hai QThread của
+    cửa sổ còn chạy. Qt in "QThread: Destroyed while thread is still running" rồi abort
+    (mã 134), traceback bị chôn dưới đống log. closeEvent của cửa sổ dừng luồng đúng thứ tự.
+    """
+    try:
+        return _main()
+    finally:
+        for window in _WINDOW:
+            window.close()
+        _WINDOW.clear()
+
+
+_WINDOW: list = []
 
 if __name__ == "__main__":
     raise SystemExit(main())

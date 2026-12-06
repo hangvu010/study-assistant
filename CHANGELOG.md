@@ -4,6 +4,36 @@
 
 ## [Chưa phát hành]
 
+### 06/12/2026: quiz và thẻ sinh đủ số, từng đoạn, có ngữ pháp GBNF
+
+Trước đây app đưa 8 đoạn đầu cho model và xin một lúc cả bộ: xin 4 câu quiz thường chỉ giữ được 1 đến 3 câu bám tài liệu. Giờ mỗi lần gọi model chỉ xin một mục từ một đoạn, rải đều khắp tài liệu (`spread_order`). Đầu ra bị ép JSON đúng lược đồ bằng ngữ pháp GBNF (`LlamaGrammar`). Mục trùng, còn chữ mẫu, hoặc citation không nằm trong đúng đoạn thì bị bỏ. Lặp tới khi đủ N, chạm trần `3N+2` lần gọi, hoặc liên tiếp không thêm được mục mới (tài liệu cạn ý). Lần hỏi thứ hai trở đi về cùng một đoạn, prompt chỉ một câu khác trong đoạn. Quiz tự xáo thứ tự lựa chọn và bỏ nhãn "A." đầu lựa chọn.
+
+Đo trên máy Linux CPU (Grok Bot), `tests/fixtures/vi_sample.pdf` (4 đoạn), `python scripts/bench_study.py --n 4 10`, một lần mỗi cặp:
+
+| Loại | Xin | Được | Lần gọi model | Thời gian |
+|---|---:|---:|---:|---:|
+| quiz | 4 | 4 | 6 | 87,8 s |
+| quiz | 10 | 10 | 18 | 333,6 s |
+| thẻ | 4 | 4 | 6 | 42,8 s |
+| thẻ | 10 | 10 | 24 | 183,6 s |
+
+Số liệu ghi ở `eval/results/study_grok-bot-vm-200320283.json`. Năm lần `ui_smoke.py` (xin 4 câu quiz, 6 thẻ) đều đủ số.
+
+### 06/12/2026: nhật ký sự cố và sửa script smoke thoát im lặng
+
+App ghi `data/logs/crash.log` (đổi chỗ bằng `SA_DATA_DIR`): faulthandler cho crash cấp C, lỗi Python không bắt (luồng chính và luồng nền), cảnh báo Qt (mỗi câu một lần). File quá 1 MB thì chuyển thành `crash.log.1`. Thoát bình thường thì dòng cuối là "Kết thúc bình thường". Chi tiết: `docs/13-nhat-ky-su-co.md`.
+
+`scripts/ui_smoke.py`: luôn đóng cửa sổ khi một bước lỗi (tránh Qt abort vì phá QThread còn chạy, mã 134); khởi động model đi qua signal như app thật; bật faulthandler và crashlog. Năm lần chạy liên tiếp đều mã 0, đủ 8 bước, crash.log ghi nhận thoát bình thường. Năm lần của bản script cũ (trước các sửa này) cũng đều mã 0: lần dừng im lặng trước đó không tái hiện được trên 5+5 lần chạy.
+
+### 06/12/2026: chữ theo tỉ lệ màn hình, màu phụ theme tối
+
+Cỡ chữ đổi sang pt (8,5 / 9 / 10 / 11,5 / 14). Chuỗi font bắt đầu bằng Segoe UI, rồi Noto Sans, Roboto, Helvetica Neue, Arial, DejaVu Sans. `app.configure_high_dpi()` đặt chính sách `PassThrough` trước khi tạo QApplication, để Windows 125% và 150% không bị làm tròn xuống 100% hoặc lên 200%. Kiểm offscreen: `QT_SCALE_FACTOR=1.25` và `1.5`, `scripts/ui_scale_shots.py`, test `tests/ui/test_scale.py`. Cả hai tỉ lệ: dpr đúng, ảnh rộng đúng (1700 và 2040 px cho cửa sổ logic 1360), không nút nào bị cắt chữ.
+
+Dòng phụ dưới tên tài liệu (số trang, trạng thái) lấy màu `muted` của theme đang dùng và vẽ lại khi đổi sáng/tối. Ảnh `docs/screenshots/07-giao-dien-toi.png` xác nhận chữ phụ đọc được trên nền tối.
+
+`python -m pytest -q` (gồm test model, Linux CPU): 128 passed trong 123,3 giây, `ruff check .` sạch.
+
+
 ### 06/12/2026: thiết kế lại giao diện
 
 - Bố cục mới: thanh bên (notebook: chọn, tạo, xoá; tài liệu: thêm, xoá, số trang và trạng thái nạp, thanh tiến độ), năm tab Hỏi đáp, Tóm tắt, Quiz, Flashcard, Học cùng trợ lý, panel Nguồn (trích dẫn và PDF) ẩn/hiện được, thanh trạng thái có model, thiết bị và thời gian câu trả lời cuối.

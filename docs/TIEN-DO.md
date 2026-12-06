@@ -18,6 +18,10 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - C0b. Sửa tô vàng không hiện trong QPdfView (bake) và quiz chép khuôn mẫu prompt. Commit `c33af5a`.
 - C1. Thiết kế lại giao diện: token, icon Lucide, QSS sáng/tối, thanh bên, 5 tab, panel nguồn ẩn được, thanh trạng thái, trạng thái trống/đang tải/lỗi, xoá tài liệu/notebook. Commit `66b2fa3`.
 
+- C1b. Sửa quiz/thẻ thiếu mục: sinh từng đoạn, GBNF, rải đều, khử trùng. Đo trên vi_sample.pdf (CPU): quiz 4/4 (87,8 s) và 10/10 (333,6 s); thẻ 4/4 (42,8 s) và 10/10 (183,6 s). Commit `2c61d20`.
+- C1c. Nhật ký sự cố `data/logs/crash.log`; sửa `ui_smoke.py` đóng cửa sổ khi lỗi và khởi động model đúng luồng. Smoke mới 5/5. Commit `ea84bd3`.
+- C1d. Cỡ chữ pt, font Segoe UI, HiDPI PassThrough, chụp 125%/150%; sửa màu phụ theme tối. Commit `4e6212d`.
+
 ## Đang làm
 
 - Không có.
@@ -28,8 +32,8 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 
 ## Lỗi đã biết
 
-- Quiz: xin 4 câu nhưng model 1.7B thường chỉ cho ít hơn số câu bám đúng tài liệu (smoke 06/12: 1 câu trước khi sửa prompt, 3 câu sau khi sửa).
-- `scripts/ui_smoke.py`: 1 trong 4 lần chạy trên máy Grok Bot dừng im lặng ngay sau bước khởi động model (không in lỗi). Chưa tái hiện được, chưa rõ nguyên nhân.
-- Giao diện mới mới chụp trên Linux offscreen, chưa xem trên Windows (font Segoe UI, tỉ lệ màn hình).
+- Quiz và thẻ xin N mục lớn hơn số ý thật trong tài liệu thì có thể ít hơn N (app dừng sớm khi cạn ý, không bịa). Trên vi_sample.pdf (4 đoạn) lần đo này đủ cả N=4 và N=10.
+- Lần `ui_smoke.py` dừng im lặng (06/12, trước khi sửa script) không tái hiện được: 5 lần bản cũ và 5 lần bản mới đều mã 0. Nguyên nhân gốc vẫn chưa rõ; lần sau xem `data/logs/crash.log`.
+- Giao diện 125%/150% mới kiểm offscreen trên Linux. Font Segoe UI và tỉ lệ màn hình thật trên Windows 11 chưa xem.
 
 - Chưa kiểm xuống dòng trên Windows. Qt trên Linux offscreen đã bật `wordWrap`.

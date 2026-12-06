@@ -63,6 +63,12 @@ pytest -m model -s                   # cần model: tìm kiếm thật + cổng 
 pytest                               # tất cả
 ```
 
+Chụp lại ảnh giao diện (cần model, chạy thật từ nạp PDF tới quiz, khoảng 2 phút trên CPU):
+
+```powershell
+python scripts/ui_smoke.py           # ảnh vào docs/screenshots/, số đo vào smoke-report.json
+```
+
 Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) vào `eval/results/mvp_<tên máy>.json`.
 
 ## Đọc code theo thứ tự nào
@@ -105,7 +111,8 @@ i5-11400H, GTX 1650 Max-Q 4 GB VRAM, RAM 8 GB, Windows 11, Python 3.12.4 (đã c
 | [docs/09-tom-tat.md](docs/09-tom-tat.md) | Tóm tắt và ba câu gợi ý sau khi nạp |
 | [docs/10-to-trang.md](docs/10-to-trang.md) | Tô đoạn trích trên bản sao PDF |
 | [docs/11-quiz-the.md](docs/11-quiz-the.md) | Quiz chấm điểm và thẻ lật, chỉ giữ mục bám chunk |
-| [docs/12-giao-dien.md](docs/12-giao-dien.md) | Nút sáng/tối, nhớ lựa chọn |
+| [docs/12-giao-dien.md](docs/12-giao-dien.md) | Bố cục, token thiết kế, icon, trạng thái trống/đang tải/lỗi, sáng/tối |
+| [docs/screenshots/](docs/screenshots/) | Ảnh chụp các luồng chính, sinh bằng `scripts/ui_smoke.py` |
 
 ## Mốc
 

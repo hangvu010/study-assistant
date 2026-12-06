@@ -4,6 +4,16 @@
 
 ## [Chưa phát hành]
 
+### 06/12/2026: thiết kế lại giao diện
+
+- Bố cục mới: thanh bên (notebook: chọn, tạo, xoá; tài liệu: thêm, xoá, số trang và trạng thái nạp, thanh tiến độ), năm tab Hỏi đáp, Tóm tắt, Quiz, Flashcard, Học cùng trợ lý, panel Nguồn (trích dẫn và PDF) ẩn/hiện được, thanh trạng thái có model, thiết bị và thời gian câu trả lời cuối.
+- Token màu, cỡ chữ, khoảng cách trong `ui/tokens.py`; QSS sáng/tối sinh từ token (`ui/qss.py`); 18 icon SVG Lucide (ISC) tô màu lúc chạy (`ui/icons.py`). Quyết định ghi ở `docs/adr/0003-giao-dien-qss-thuan.md`.
+- Mỗi tab có trạng thái trống, đang tải, lỗi (`ui/states.py`). Lỗi hiện tại chỗ thay vì bật hộp thoại.
+- Xoá tài liệu dọn SQLite, FTS5 và FAISS; xoá notebook xoá luôn file FAISS của nó. Có hỏi lại trước khi xoá.
+- Tab "Học cùng trợ lý" mới có trạng thái trống ghi rõ là đang xây dựng.
+- PDF trong panel vừa bề ngang (FitToWidth). Danh sách không còn hai lớp chữ đè nhau.
+- Kết quả: `ruff check .` sạch; `python -m pytest -q` (gồm test model, Linux CPU) 103 passed trong 132,4 giây; `scripts/ui_smoke.py` mọi bước OK, ảnh ở `docs/screenshots/`. Lần smoke cuối: nạp 5,8 s; tóm tắt 11,0 s; hỏi đáp token đầu 5,8 s, tổng 8,6 s; quiz 3 câu, 47,7 s; thẻ 5 thẻ, 26,1 s (CPU, máy Grok Bot).
+
 ### 06/12/2026: sửa hai lỗi tìm ra khi chụp giao diện
 
 - Tô vàng trích dẫn trước đây không hề hiện trong app: QPdfView (QtPdf) không vẽ annotation của PDF. Giờ bản sao gọi `bake()` để biến highlight thành nội dung trang. Khi cụm 12 từ đầu không khớp vì PDF xuống dòng, app thử các cụm 6 từ trong 48 từ đầu đoạn. Test mới render trang bằng `QPdfDocument` và đếm điểm ảnh vàng.

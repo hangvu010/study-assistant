@@ -30,6 +30,7 @@ class PdfPane(QWidget):
         self._document = QPdfDocument(self)
         self._view = QPdfView(self)
         self._view.setDocument(self._document)
+        self._view.setZoomMode(QPdfView.ZoomMode.FitToWidth)  # vừa bề ngang panel, khỏi cuộn ngang
         self._note = QTextEdit()
         self._note.setReadOnly(True)
         wrap_text_edit(self._note)

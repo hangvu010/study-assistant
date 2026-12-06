@@ -15,7 +15,7 @@ study-assistant-cli = "study_assistant.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-study_assistant = ["storage/migrations/*.sql"]
+study_assistant = ["storage/migrations/*.sql", "ui/icons/*.svg", "ui/icons/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

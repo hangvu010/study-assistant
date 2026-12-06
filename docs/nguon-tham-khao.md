@@ -58,6 +58,7 @@ Kết luận: **không có bộ benchmark RAG tiếng Việt cho tài liệu mô
 | pytest / pytest-qt | 9.2.0 / 4.5.0 | MIT / MIT | [pytest-qt](https://github.com/pytest-dev/pytest-qt) |
 | psutil / nvidia-ml-py | 7.2.2 / 13.615.71 | BSD-3 / BSD | [PyPI psutil](https://pypi.org/project/psutil/), [PyPI nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) |
 | datasets / accelerate | 5.2.0 / 1.16.0 | Apache-2.0 | Cho training |
+| Lucide (lucide-static) | 1.88.0, 18 file SVG chép vào `src/study_assistant/ui/icons/` | ISC (giữ file LICENSE-lucide.txt) | [lucide.dev](https://lucide.dev), [GitHub](https://github.com/lucide-icons/lucide) |
 | google-colab-cli | 0.8.0 (Python ≥ 3.12, chỉ Linux/macOS) | Apache-2.0 | [GitHub](https://github.com/googlecolab/google-colab-cli) |
 
 ## 4. Dự án mã nguồn mở để tham khảo

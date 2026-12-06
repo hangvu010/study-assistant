@@ -60,6 +60,7 @@ class AskWorker(QObject):
     answer_ready = Signal(object)
     failed = Signal(str)
     warmup_done = Signal(str)
+    device_ready = Signal(str)
     brief_ready = Signal(object)
     quiz_ready = Signal(object)
     cards_ready = Signal(object)
@@ -85,6 +86,10 @@ class AskWorker(QObject):
         # Cùng luồng với ask(): llama.cpp không an toàn nếu khởi động ở luồng khác.
         try:
             self.warmup_done.emit(warm_llm(self._models))
+            if "llm" in self._models.loaded():
+                plan = getattr(self._models.get_llm(), "plan", None)
+                if plan is not None:
+                    self.device_ready.emit(str(plan.label))
         except Exception as exc:  # noqa: BLE001 - thiếu model không được làm sập cửa sổ
             self.warmup_done.emit(f"Không khởi động được mô hình: {exc}")
 

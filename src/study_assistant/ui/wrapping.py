@@ -4,6 +4,7 @@ QListWidget mặc định kéo thanh ngang khi câu dài. Nhãn con có wordWrap
 và thanh ngang bị tắt, nên câu trả lời và trích dẫn nằm trong bề rộng cột.
 """
 from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QBrush
 from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QSizePolicy, QTextEdit
 
 
@@ -21,9 +22,12 @@ class WrappingList(QListWidget):
         self.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-    def add_wrapped(self, text: str, tip: str = "") -> QListWidgetItem:
+    def add_wrapped(self, text: str, tip: str = "", display: str = "") -> QListWidgetItem:
+        """text: chữ của mục (test đọc). display: chữ hiển thị, có thể là HTML; trống thì dùng text."""
         item = QListWidgetItem(text)
-        label = QLabel(text)
+        # Nhãn con vẽ chữ; chữ của mục để trong suốt, nếu không hai lớp chữ đè lên nhau.
+        item.setForeground(QBrush(Qt.GlobalColor.transparent))
+        label = QLabel(display or text)
         label.setWordWrap(True)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         label.setMargin(2)

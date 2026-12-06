@@ -113,6 +113,17 @@ def list_documents(conn, notebook_id: int) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def document_chunk_ids(conn, document_id: int) -> list[int]:
+    rows = conn.execute("SELECT id FROM chunks WHERE document_id = ?", (document_id,)).fetchall()
+    return [row["id"] for row in rows]
+
+
+def delete_document(conn, document_id: int) -> None:
+    """Xoá tài liệu. Chunk, tóm tắt, quiz, thẻ đi theo (ON DELETE CASCADE); trigger dọn FTS5."""
+    conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+    conn.commit()
+
+
 # ---------- Đoạn văn (chunk) ----------
 
 def insert_chunks(conn, notebook_id: int, document_id: int,

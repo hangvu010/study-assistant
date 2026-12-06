@@ -17,11 +17,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from PySide6.QtCore import QEventLoop, QTimer  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtWidgets import QApplication
 
-from study_assistant.storage import db  # noqa: E402
-from study_assistant.ui.main_window import MainWindow  # noqa: E402
+from study_assistant.storage import db
+from study_assistant.ui.main_window import MainWindow
 
 QUESTION = "Ngăn xếp hoạt động theo nguyên tắc nào?"
 
@@ -59,7 +59,7 @@ def main() -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    app = QApplication.instance() or QApplication(sys.argv)
+    _app = QApplication.instance() or QApplication(sys.argv)  # giữ tham chiếu suốt lần chạy
     tmp = Path(tempfile.mkdtemp(prefix="sa-smoke-"))
     conn = db.connect(tmp / "app.db")
     notebook_id = db.create_notebook(conn, "Cấu trúc dữ liệu")
@@ -81,7 +81,7 @@ def main() -> int:
 
     t = time.perf_counter()
     window = MainWindow(db_path=tmp / "app.db", warmup=False)
-    window.resize(1360, 860)
+    window.setFixedSize(1360, 860)  # nền offscreen nhỏ hơn cửa sổ, cố định để ảnh đủ rộng
     window.show()
     if hasattr(window, "apply_theme_name"):
         window.apply_theme_name("light")
@@ -91,8 +91,18 @@ def main() -> int:
     step("khởi động model", t, got is not None, message=got[0] if got else "")
 
     t = time.perf_counter()
-    got = wait_for(window.ingest_worker.ingest_done,
-                   lambda: window.ingest_requested.emit(notebook_id, args.pdf), 600)
+    loading = {"shot": False}
+
+    def on_progress(_pct, _msg):
+        if not loading["shot"]:
+            loading["shot"] = True
+            window.grab().save(str(out / "00-dang-nap.png"))
+            report["shots"].append("docs/screenshots/00-dang-nap.png")
+
+    window.ingest_worker.progress.connect(on_progress)
+    starter = getattr(window, "start_ingest", None) or (
+        lambda path: window.ingest_requested.emit(notebook_id, path))
+    got = wait_for(window.ingest_worker.ingest_done, lambda: starter(args.pdf), 600)
     result = got[0] if got else {}
     step("nạp PDF", t, bool(result.get("chunks")), chunks=result.get("chunks"))
     # _on_ingest_done tự xin tóm tắt. Đợi brief_ready.
@@ -160,7 +170,13 @@ def main() -> int:
     window.theme_btn.click()
     step("đổi sáng/tối", t, window._theme != before, theme=window._theme)
     shot("07-giao-dien-toi.png", "chat")
+    shot("08-toi-quiz.png", "quiz")
     window.theme_btn.click()
+    if hasattr(window, "show_view"):
+        shot("09-hoc-cung-tro-ly.png", "tutor")
+        window.panel_btn.click()
+        shot("10-an-panel-nguon.png", "chat")
+        window.panel_btn.click()
 
     (out / "smoke-report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

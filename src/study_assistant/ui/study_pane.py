@@ -1,5 +1,6 @@
 """Quiz chấm điểm và thẻ lật. Dữ liệu đã được kiểm trước khi đưa vào đây."""
-from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 
 class StudyPane(QWidget):
@@ -20,21 +21,46 @@ class StudyPane(QWidget):
         self.flip_btn.hide()
         self.card_next_btn = QPushButton("Thẻ sau")
         self.card_next_btn.hide()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.score_label)
-        layout.addWidget(self.prompt)
+        self.prompt.setObjectName("ViewTitle")
+        self.score_label.setObjectName("Muted")
+        self.card_label.setObjectName("CardFace")
+        self.card_label.setMinimumHeight(180)
+        self.card_count = QLabel("")
+        self.card_count.setObjectName("Muted")
+        # Hai trang riêng để cửa sổ chính đặt vào tab Quiz và tab Flashcard.
+        # Đứng một mình (test) thì cả hai nằm trong StudyPane như cũ.
+        self.quiz_page = QWidget()
+        quiz = QVBoxLayout(self.quiz_page)
+        quiz.setContentsMargins(0, 0, 0, 0)
+        quiz.setSpacing(8)
+        quiz.addWidget(self.score_label)
+        quiz.addWidget(self.prompt)
         for index in range(4):
             button = QPushButton()
+            button.setObjectName("Choice")
             button.hide()
             button.clicked.connect(lambda _checked=False, n=index: self._pick(n))
             self.choice_buttons.append(button)
-            layout.addWidget(button)
-        layout.addWidget(self.explain)
-        layout.addWidget(self.next_btn)
-        layout.addWidget(self.card_label)
-        layout.addWidget(self.flip_btn)
-        layout.addWidget(self.card_next_btn)
+            quiz.addWidget(button)
+        quiz.addWidget(self.explain)
+        quiz.addWidget(self.next_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        quiz.addStretch(1)
+        self.cards_page = QWidget()
+        cards = QVBoxLayout(self.cards_page)
+        cards.setContentsMargins(0, 0, 0, 0)
+        cards.setSpacing(8)
+        cards.addWidget(self.card_count)
+        cards.addWidget(self.card_label)
+        row = QHBoxLayout()
+        row.addWidget(self.flip_btn)
+        row.addWidget(self.card_next_btn)
+        row.addStretch(1)
+        cards.addLayout(row)
+        cards.addStretch(1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.quiz_page)
+        layout.addWidget(self.cards_page)
         self.next_btn.clicked.connect(self._next_question)
         self.flip_btn.clicked.connect(self._flip)
         self.card_next_btn.clicked.connect(self._next_card)
@@ -47,7 +73,6 @@ class StudyPane(QWidget):
         self._showing_back = False
 
     def show_quiz(self, items: list[dict]) -> None:
-        self._hide_cards()
         self._items = list(items)
         self._index = 0
         self._score = 0
@@ -55,7 +80,6 @@ class StudyPane(QWidget):
         self._render_question()
 
     def show_cards(self, cards: list[dict]) -> None:
-        self._hide_quiz()
         self._cards = list(cards)
         self._card_index = 0
         self._showing_back = False
@@ -103,6 +127,7 @@ class StudyPane(QWidget):
         card = self._cards[self._card_index]
         self._showing_back = False
         self.card_label.setText(card["front"])
+        self.card_count.setText(f"Thẻ {self._card_index + 1}/{len(self._cards)} · mặt trước")
         self.flip_btn.show()
         self.flip_btn.setText("Lật thẻ")
         if self._card_index + 1 < len(self._cards):
@@ -116,6 +141,8 @@ class StudyPane(QWidget):
         card = self._cards[self._card_index]
         self._showing_back = not self._showing_back
         self.card_label.setText(card["back"] if self._showing_back else card["front"])
+        side = "mặt sau" if self._showing_back else "mặt trước"
+        self.card_count.setText(f"Thẻ {self._card_index + 1}/{len(self._cards)} · {side}")
 
     def _next_card(self) -> None:
         self._card_index += 1
@@ -131,5 +158,6 @@ class StudyPane(QWidget):
 
     def _hide_cards(self) -> None:
         self.card_label.setText("")
+        self.card_count.setText("")
         self.flip_btn.hide()
         self.card_next_btn.hide()

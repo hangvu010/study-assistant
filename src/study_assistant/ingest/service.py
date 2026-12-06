@@ -99,3 +99,24 @@ def ingest_file(conn, models: ModelManager, notebook_id: int, path: Path | str,
     progress(100, "Xong.")
     return {"skipped": False, "document_id": doc_id, "pages": len(pages),
             "chunks": len(chunks), "warnings": warnings, "kind": kind}
+
+
+def delete_document(conn, notebook_id: int, document_id: int, faiss_dir: Path | None = None) -> int:
+    """Xoá một tài liệu khỏi SQLite, FTS5 và FAISS. Trả về số đoạn đã xoá.
+
+    Thứ tự: lấy id các đoạn trước, gỡ vector khỏi FAISS, rồi mới xoá hàng trong SQLite.
+    Nếu làm ngược lại thì mất danh sách id và FAISS còn vector "mồ côi".
+    """
+    chunk_ids = db.document_chunk_ids(conn, document_id)
+    if chunk_ids:
+        faiss_store.remove(faiss_dir or config.faiss_dir(), notebook_id, chunk_ids)
+    db.delete_document(conn, document_id)
+    return len(chunk_ids)
+
+
+def delete_notebook(conn, notebook_id: int, faiss_dir: Path | None = None) -> None:
+    """Xoá notebook, mọi tài liệu và file FAISS riêng của nó."""
+    db.delete_notebook(conn, notebook_id)
+    index_file = Path(faiss_dir or config.faiss_dir()) / f"notebook_{notebook_id}.faiss"
+    if index_file.exists():
+        index_file.unlink()

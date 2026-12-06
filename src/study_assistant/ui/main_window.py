@@ -1,14 +1,21 @@
-"""Cửa sổ chính: notebook, hội thoại, trích dẫn mở được.
+"""Cửa sổ chính: thanh bên (notebook, tài liệu), các tab học, panel nguồn, thanh trạng thái.
+
+Bố cục (docs/12-giao-dien.md):
+    [thanh bên] | [tab Hỏi đáp · Tóm tắt · Quiz · Flashcard · Học cùng trợ lý] | [Nguồn + PDF]
+    [thanh trạng thái: việc đang làm · model · thiết bị · thời gian câu trả lời cuối]
 
 Cách luồng UI nói chuyện với luồng nền: UI phát signal -> Qt chuyển lời gọi
 sang luồng nền -> worker làm xong phát signal -> Qt chuyển về luồng UI để vẽ.
 """
+import html
 import json
+from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QSize, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -16,22 +23,50 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QProgressBar,
     QPushButton,
+    QScrollArea,
+    QSplitter,
+    QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
+from study_assistant.ingest import service
 from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
 from study_assistant.ui.chat_view import ChatView, timing_line
+from study_assistant.ui.icons import icon
 from study_assistant.ui.labels import citation_caption, citation_tip
 from study_assistant.ui.pdf_pane import PdfPane
+from study_assistant.ui.states import StatePanel
 from study_assistant.ui.study_pane import StudyPane
 from study_assistant.ui.theme import apply_theme, saved_theme
+from study_assistant.ui.tokens import SPACE, Palette, palette
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
 from study_assistant.ui.wrapping import WrappingList
+
+VIEWS = ("chat", "summary", "quiz", "cards", "tutor")
+STATUS_TEXT = {"indexed": "đã lập chỉ mục", "pending": "đang nạp", "error": "lỗi khi nạp"}
+UNIT = {"pdf": "trang", "docx": "đoạn", "pptx": "slide"}
+
+
+def _section(text: str) -> QLabel:
+    label = QLabel(text)
+    label.setObjectName("SectionLabel")
+    return label
+
+
+def _tool(tip: str) -> QToolButton:
+    button = QToolButton()
+    button.setObjectName("Flat")
+    button.setToolTip(tip)
+    button.setAccessibleName(tip)
+    button.setIconSize(QSize(16, 16))
+    return button
 
 
 class MainWindow(QMainWindow):
@@ -44,71 +79,27 @@ class MainWindow(QMainWindow):
 
     def __init__(self, worker: BackendWorker | None = None, db_path=None, warmup: bool = True):
         super().__init__()
-        self.setWindowTitle("Trợ lý học tập (MVP)")
-        self.resize(1100, 720)
-        self.conn = db.connect(db_path or config.db_path())  # kết nối riêng cho luồng UI (chỉ đọc)
+        self.setWindowTitle("Trợ lý học tập")
+        self.resize(1280, 800)
+        self.conn = db.connect(db_path or config.db_path())  # kết nối riêng cho luồng UI
         self._db_path = db_path or config.db_path()
         self._streaming = False
+        self._ingesting = False
+        self._palette: Palette = palette("light")
+        self._brief_doc: int | None = None
 
-        # --- Cột trái: notebook và tài liệu ---
-        self.notebook_box = QComboBox()
-        self.new_notebook_btn = QPushButton("Tạo notebook")
-        self.add_pdf_btn = QPushButton("Thêm tài liệu...")
-        self.quiz_btn = QPushButton("Tạo quiz")
-        self.cards_btn = QPushButton("Tạo thẻ")
-        self.documents = WrappingList()
-        left = QVBoxLayout()
-        for w in (QLabel("Notebook"), self.notebook_box, self.new_notebook_btn,
-                  self.add_pdf_btn, QLabel("Tài liệu"), self.documents,
-                  self.quiz_btn, self.cards_btn):
-            left.addWidget(w)
-
-        # --- Cột phải: hỏi đáp, lịch sử, nguồn ---
-        self.question = QLineEdit()
-        self.question.setPlaceholderText("Nhập câu hỏi về tài liệu trong notebook...")
-        self.ask_btn = QPushButton("Hỏi")
-        self.cancel_btn = QPushButton("Hủy")
-        self.chat = ChatView()
-        # Test cũ đọc answer_view. Cùng một khung, không có ô trả lời thứ hai.
-        self.answer_view = self.chat
-        self.citations = WrappingList()
-        self.summary_label = QLabel("")
-        self.summary_label.setWordWrap(True)
-        self.suggest_buttons = []
-        for _index in range(3):
-            button = QPushButton()
-            button.hide()
-            button.setStyleSheet("text-align: left;")
-            self.suggest_buttons.append(button)
-        self.study_pane = StudyPane()
-        self.pdf_pane = PdfPane()
-        self.status = QLabel("Sẵn sàng.")
-        self.status.setWordWrap(True)
-        self.theme_btn = QPushButton("Sáng/Tối")
-        ask_row = QHBoxLayout()
-        ask_row.addWidget(self.question)
-        ask_row.addWidget(self.ask_btn)
-        ask_row.addWidget(self.cancel_btn)
-        right = QVBoxLayout()
-        right.addWidget(QLabel("Hội thoại"))
-        right.addWidget(self.chat, 4)
-        right.addWidget(self.summary_label)
-        for button in self.suggest_buttons:
-            right.addWidget(button)
-        right.addLayout(ask_row)
-        right.addWidget(self.study_pane)
-        right.addWidget(QLabel("Trích dẫn"))
-        right.addWidget(self.citations, 1)
-        right.addWidget(self.pdf_pane, 3)
-        right.addWidget(self.theme_btn)
-        right.addWidget(self.status)
-
-        root = QHBoxLayout()
-        root.addLayout(left, 1)
-        root.addLayout(right, 3)
-        central = QWidget()
-        central.setLayout(root)
-        self.setCentralWidget(central)
+        self._build_sidebar()
+        self._build_views()
+        self._build_right_panel()
+        self._build_status_bar()
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.addWidget(self.sidebar)
+        self.splitter.addWidget(self.tabs)
+        self.splitter.addWidget(self.right_panel)
+        self.splitter.setCollapsible(1, False)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setSizes([250, 640, 390])
+        self.setCentralWidget(self.splitter)
 
         self._legacy_worker = worker
         if worker is not None:
@@ -135,26 +126,215 @@ class MainWindow(QMainWindow):
         self.worker = self.ask_worker
 
         self._wire_workers()
+        self._wire_ui()
+        self._theme = apply_theme(self, saved_theme())
+        self._refresh_notebooks()
         if self._models is not None and warmup:
             # Khởi động model trên luồng hỏi, không trên luồng vẽ cửa sổ.
             self.warmup_requested.connect(self.ask_worker.warmup)
-            self.ask_worker.warmup_done.connect(self._on_warmup)
             self.status.setText("Đang khởi động mô hình...")
+            self.device_label.setText("Thiết bị: đang dò")
             self.warmup_requested.emit()
-        self.new_notebook_btn.clicked.connect(self._new_notebook)
-        self.add_pdf_btn.clicked.connect(self._add_pdf)
-        self.quiz_btn.clicked.connect(self._request_quiz)
-        self.cards_btn.clicked.connect(self._request_cards)
-        self.documents.itemClicked.connect(self._load_saved_study)
-        self.ask_btn.clicked.connect(self._ask)
-        self.cancel_btn.clicked.connect(self._cancel)
-        self.theme_btn.clicked.connect(self._toggle_theme)
-        self._theme = apply_theme(self, saved_theme())
-        self.question.returnPressed.connect(self._ask)
-        self.notebook_box.currentIndexChanged.connect(self._refresh_documents)
-        self.citations.itemClicked.connect(self._open_citation)
-        self._refresh_notebooks()
 
+    # ---------- Dựng giao diện ----------
+    def _build_sidebar(self) -> None:
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("Sidebar")
+        self.sidebar.setMinimumWidth(220)
+        self.notebook_box = QComboBox()
+        self.notebook_box.setAccessibleName("Notebook đang mở")
+        self.new_notebook_btn = _tool("Tạo notebook")
+        self.delete_notebook_btn = _tool("Xoá notebook đang mở")
+        self.add_pdf_btn = QPushButton("Thêm tài liệu")
+        self.add_pdf_btn.setToolTip("PDF, DOCX hoặc PPTX")
+        self.documents = WrappingList()
+        self.documents.setAccessibleName("Tài liệu trong notebook")
+        self.docs_empty = QLabel("Chưa có tài liệu. Thêm PDF, DOCX hoặc PPTX để bắt đầu hỏi.")
+        self.docs_empty.setObjectName("Muted")
+        self.docs_empty.setWordWrap(True)
+        self.ingest_label = QLabel("")
+        self.ingest_label.setObjectName("Muted")
+        self.ingest_label.setWordWrap(True)
+        self.ingest_bar = QProgressBar()
+        self.ingest_bar.setRange(0, 100)
+        self.ingest_bar.setTextVisible(False)
+        self.ingest_label.hide()
+        self.ingest_bar.hide()
+        self.delete_doc_btn = QPushButton("Xoá tài liệu đã chọn")
+        self.delete_doc_btn.setObjectName("Danger")
+        self.delete_doc_btn.setEnabled(False)
+
+        layout = QVBoxLayout(self.sidebar)
+        layout.setContentsMargins(SPACE.md, SPACE.md, SPACE.md, SPACE.md)
+        layout.setSpacing(SPACE.sm)
+        layout.addWidget(_section("Notebook"))
+        row = QHBoxLayout()
+        row.setSpacing(SPACE.xs)
+        row.addWidget(self.notebook_box, 1)
+        row.addWidget(self.new_notebook_btn)
+        row.addWidget(self.delete_notebook_btn)
+        layout.addLayout(row)
+        layout.addWidget(_section("Tài liệu"))
+        layout.addWidget(self.add_pdf_btn)
+        layout.addWidget(self.ingest_label)
+        layout.addWidget(self.ingest_bar)
+        docs_area = QWidget()
+        docs_layout = QVBoxLayout(docs_area)
+        docs_layout.setContentsMargins(0, 0, 0, 0)
+        docs_layout.addWidget(self.docs_empty)
+        docs_layout.addWidget(self.documents, 1)
+        docs_layout.addStretch(0)
+        layout.addWidget(docs_area, 1)
+        layout.addWidget(self.delete_doc_btn)
+
+    def _build_views(self) -> None:
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.setMinimumWidth(420)
+
+        # Hỏi đáp
+        self.question = QLineEdit()
+        self.question.setPlaceholderText("Hỏi về tài liệu trong notebook, ví dụ: LIFO là gì?")
+        self.ask_btn = QPushButton("Hỏi")
+        self.ask_btn.setObjectName("Primary")
+        self.cancel_btn = QPushButton("Hủy")
+        self.cancel_btn.setToolTip("Dừng câu trả lời hoặc việc nạp tài liệu")
+        self.chat = ChatView()
+        self.answer_view = self.chat  # test cũ đọc answer_view: cùng một khung
+        self.error_banner = QLabel("")
+        self.error_banner.setObjectName("ErrorBanner")
+        self.error_banner.setWordWrap(True)
+        self.error_banner.hide()
+        self.suggest_label = _section("Câu hỏi gợi ý")
+        self.suggest_label.hide()
+        self.suggest_buttons = []
+        for _index in range(3):
+            button = QPushButton()
+            button.setObjectName("Suggestion")
+            button.hide()
+            self.suggest_buttons.append(button)
+        chat_page = QWidget()
+        chat = QVBoxLayout(chat_page)
+        chat.setContentsMargins(SPACE.lg, SPACE.md, SPACE.lg, SPACE.md)
+        chat.setSpacing(SPACE.sm)
+        chat.addWidget(self.error_banner)
+        chat.addWidget(self.chat, 1)
+        chat.addWidget(self.suggest_label)
+        for button in self.suggest_buttons:
+            chat.addWidget(button)
+        ask_row = QHBoxLayout()
+        ask_row.addWidget(self.question, 1)
+        ask_row.addWidget(self.ask_btn)
+        ask_row.addWidget(self.cancel_btn)
+        chat.addLayout(ask_row)
+        self.chat_state = StatePanel(chat_page)
+
+        # Tóm tắt
+        self.summary_title = QLabel("")
+        self.summary_title.setObjectName("ViewTitle")
+        self.summary_title.setWordWrap(True)
+        self.summary_label = QLabel("")
+        self.summary_label.setObjectName("Summary")
+        self.summary_label.setWordWrap(True)
+        self.summary_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.summary_question_buttons = []
+        summary_page = QWidget()
+        summary = QVBoxLayout(summary_page)
+        summary.setContentsMargins(SPACE.xl, SPACE.lg, SPACE.xl, SPACE.lg)
+        summary.setSpacing(SPACE.md)
+        summary.addWidget(self.summary_title)
+        summary.addWidget(self.summary_label)
+        summary.addWidget(_section("Hỏi tiếp từ tóm tắt"))
+        for _index in range(3):
+            button = QPushButton()
+            button.setObjectName("Suggestion")
+            button.hide()
+            self.summary_question_buttons.append(button)
+            summary.addWidget(button)
+        summary.addStretch(1)
+        self.summary_state = StatePanel(_scroll(summary_page))
+
+        # Quiz và thẻ: StudyPane giữ logic, hai trang của nó vào hai tab.
+        self.study_pane = StudyPane(self)
+        self.study_pane.hide()
+        self.quiz_btn = QPushButton("Tạo quiz")
+        self.quiz_btn.setObjectName("Primary")
+        self.cards_btn = QPushButton("Tạo thẻ")
+        self.cards_btn.setObjectName("Primary")
+        self.quiz_doc = QLabel("")
+        self.quiz_doc.setObjectName("Muted")
+        self.cards_doc = QLabel("")
+        self.cards_doc.setObjectName("Muted")
+        self.quiz_state = StatePanel(_scroll(self.study_pane.quiz_page))
+        self.cards_state = StatePanel(_scroll(self.study_pane.cards_page))
+        quiz_view = _with_header("Quiz", self.quiz_doc, self.quiz_btn, self.quiz_state)
+        cards_view = _with_header("Flashcard", self.cards_doc, self.cards_btn, self.cards_state)
+
+        # Học cùng trợ lý: chưa làm. Nói thật là chưa có, không giả số liệu.
+        self.tutor_state = StatePanel(QWidget())
+        self.tutor_state.set_empty(
+            "Học cùng trợ lý: đang xây dựng",
+            "Chế độ này sẽ hỏi vài câu để biết bạn đã nắm gì, lập lộ trình cho bạn duyệt, "
+            "rồi dạy từng bước có trích dẫn và cho luyện tập. Trong lúc chờ, bạn vẫn hỏi đáp, "
+            "làm quiz và ôn thẻ như bình thường.",
+        )
+
+        self.tabs.addTab(self.chat_state, "Hỏi đáp")
+        self.tabs.addTab(self.summary_state, "Tóm tắt")
+        self.tabs.addTab(quiz_view, "Quiz")
+        self.tabs.addTab(cards_view, "Flashcard")
+        self.tabs.addTab(self.tutor_state, "Học cùng trợ lý")
+
+        self.panel_btn = _tool("Ẩn hoặc hiện panel nguồn")
+        self.panel_btn.setCheckable(True)
+        self.panel_btn.setChecked(True)
+        self.theme_btn = _tool("Đổi giao diện sáng/tối")
+        corner = QWidget()
+        corner_row = QHBoxLayout(corner)
+        corner_row.setContentsMargins(0, 0, SPACE.sm, 0)
+        corner_row.addWidget(self.theme_btn)
+        corner_row.addWidget(self.panel_btn)
+        self.tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+
+    def _build_right_panel(self) -> None:
+        self.right_panel = QFrame()
+        self.right_panel.setObjectName("RightPanel")
+        self.right_panel.setMinimumWidth(300)
+        self.citations = WrappingList()
+        self.citations.setAccessibleName("Trích dẫn của câu trả lời")
+        self.citations_empty = QLabel("Câu trả lời có trích dẫn sẽ hiện nguồn ở đây. "
+                                      "Bấm một nguồn để mở đúng trang.")
+        self.citations_empty.setObjectName("Muted")
+        self.citations_empty.setWordWrap(True)
+        self.pdf_pane = PdfPane()
+        top = QWidget()
+        top_layout = QVBoxLayout(top)
+        top_layout.setContentsMargins(SPACE.md, SPACE.md, SPACE.md, SPACE.sm)
+        top_layout.setSpacing(SPACE.sm)
+        top_layout.addWidget(_section("Nguồn"))
+        top_layout.addWidget(self.citations_empty)
+        top_layout.addWidget(self.citations, 1)
+        split = QSplitter(Qt.Orientation.Vertical)
+        split.addWidget(top)
+        split.addWidget(self.pdf_pane)
+        split.setSizes([200, 560])
+        layout = QVBoxLayout(self.right_panel)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(split)
+
+    def _build_status_bar(self) -> None:
+        self.status = QLabel("Sẵn sàng.")
+        self.status.setWordWrap(True)
+        self.model_label = QLabel(f"Model: {Path(config.LLM_PATH).stem}")
+        self.device_label = QLabel("Thiết bị: chưa khởi động")
+        self.timing_label = QLabel("Câu trả lời cuối: chưa có")
+        bar = self.statusBar()
+        bar.setSizeGripEnabled(False)
+        bar.addWidget(self.status, 1)
+        for label in (self.model_label, self.device_label, self.timing_label):
+            bar.addPermanentWidget(label)
+
+    # ---------- Nối signal ----------
     def _wire_workers(self) -> None:
         self.ingest_requested.connect(self.ingest_worker.ingest)
         self.ask_requested.connect(self.ask_worker.ask)
@@ -167,16 +347,72 @@ class MainWindow(QMainWindow):
             self.ask_worker.failed.connect(self._on_failed)
         self.ask_worker.token.connect(self._on_token)
         self.ask_worker.answer_ready.connect(self._on_answer)
+        if hasattr(self.ask_worker, "warmup_done"):
+            self.ask_worker.warmup_done.connect(self._on_warmup)
+            self.ask_worker.device_ready.connect(self._on_device)
         if hasattr(self.ask_worker, "brief_ready"):
             self.summarize_requested.connect(self.ask_worker.summarize)
             self.ask_worker.brief_ready.connect(self._show_brief)
         if hasattr(self.ask_worker, "quiz_ready"):
             self.quiz_requested.connect(self.ask_worker.make_quiz)
             self.cards_requested.connect(self.ask_worker.make_cards)
-            self.ask_worker.quiz_ready.connect(self.study_pane.show_quiz)
-            self.ask_worker.cards_ready.connect(self.study_pane.show_cards)
+            self.ask_worker.quiz_ready.connect(self._on_quiz)
+            self.ask_worker.cards_ready.connect(self._on_cards)
+
+    def _wire_ui(self) -> None:
+        self.new_notebook_btn.clicked.connect(self._new_notebook)
+        self.delete_notebook_btn.clicked.connect(self._delete_notebook)
+        self.add_pdf_btn.clicked.connect(self._add_pdf)
+        self.delete_doc_btn.clicked.connect(self._delete_document)
+        self.quiz_btn.clicked.connect(self._request_quiz)
+        self.cards_btn.clicked.connect(self._request_cards)
+        self.documents.itemClicked.connect(self._load_saved_study)
+        self.documents.currentItemChanged.connect(self._on_document_changed)
+        self.ask_btn.clicked.connect(self._ask)
+        self.cancel_btn.clicked.connect(self._cancel)
+        self.theme_btn.clicked.connect(self._toggle_theme)
+        self.panel_btn.toggled.connect(self.right_panel.setVisible)
+        self.question.returnPressed.connect(self._ask)
+        self.notebook_box.currentIndexChanged.connect(self._refresh_documents)
+        self.citations.itemClicked.connect(self._open_citation)
         for index, button in enumerate(self.suggest_buttons):
             button.clicked.connect(lambda _checked=False, n=index: self._ask_suggestion(n))
+        for button in self.summary_question_buttons:
+            button.clicked.connect(lambda _checked=False, b=button: self._ask_text(b.text()))
+        self.chat_state.action_clicked.connect(self._empty_action)
+        self.summary_state.action_clicked.connect(self._request_summary)
+        self.quiz_state.action_clicked.connect(self._request_quiz)
+        self.cards_state.action_clicked.connect(self._request_cards)
+
+    # ---------- Tiện ích công khai (test và scripts/ui_smoke.py dùng) ----------
+    def show_view(self, name: str) -> None:
+        self.tabs.setCurrentIndex(VIEWS.index(name))
+
+    def current_view(self) -> str:
+        return VIEWS[self.tabs.currentIndex()]
+
+    def apply_theme_name(self, name: str) -> None:
+        self._theme = apply_theme(self, name)
+
+    def on_palette_changed(self, p: Palette) -> None:
+        """theme.apply_theme gọi hàm này: vẽ lại icon và khung chat theo màu mới."""
+        self._palette = p
+        self.chat.set_palette(p)
+        self.new_notebook_btn.setIcon(icon("folder-plus", p.text))
+        self.delete_notebook_btn.setIcon(icon("trash-2", p.muted))
+        self.add_pdf_btn.setIcon(icon("file-plus", p.text))
+        self.delete_doc_btn.setIcon(icon("trash-2", p.danger))
+        self.ask_btn.setIcon(icon("send", p.accent_text))
+        self.cancel_btn.setIcon(icon("square", p.text))
+        self.panel_btn.setIcon(icon("panel-right", p.text))
+        self.theme_btn.setIcon(icon("sun" if p.name == "dark" else "moon", p.text))
+        self.quiz_btn.setIcon(icon("list-checks", p.accent_text))
+        self.cards_btn.setIcon(icon("layers", p.accent_text))
+        for index, name in enumerate(("message-square", "file-text", "list-checks", "layers",
+                                      "graduation-cap")):
+            self.tabs.setTabIcon(index, icon(name, p.muted))
+        if self.notebook_box.count():
+            self._refresh_documents()  # dòng phụ của tài liệu vẽ bằng màu token
 
     # ---------- Hành động của người dùng ----------
     def current_notebook(self) -> int | None:
@@ -188,31 +424,92 @@ class MainWindow(QMainWindow):
             nb_id = db.create_notebook(self.conn, name.strip())
             self._refresh_notebooks(select=nb_id)
 
+    def _delete_notebook(self, confirm: bool = True):
+        nb_id = self.current_notebook()
+        if nb_id is None or self._ingesting:
+            return
+        if confirm and QMessageBox.question(
+            self, "Xoá notebook",
+            f"Xoá notebook \"{self.notebook_box.currentText()}\" cùng mọi tài liệu, lịch sử "
+            "hỏi đáp, quiz và thẻ của nó? File gốc trên máy không bị xoá.",
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        service.delete_notebook(self.conn, nb_id)
+        self.status.setText("Đã xoá notebook.")
+        self._refresh_notebooks()
+
     def _add_pdf(self):
         if self.current_notebook() is None:
-            QMessageBox.information(self, "Chưa có notebook", "Hãy tạo notebook trước.")
-            return
+            self.status.setText("Hãy tạo notebook trước.")
+            self._new_notebook()
+            if self.current_notebook() is None:
+                return
         pattern = " ".join(f"*{item}" for item in supported_suffixes())
         path, _ = QFileDialog.getOpenFileName(self, "Chọn tài liệu", "", f"Tài liệu ({pattern})")
         if path:
-            # Không khóa nút Hỏi: nạp và hỏi là hai luồng.
-            self.add_pdf_btn.setEnabled(False)
-            self.status.setText("Đang nạp tài liệu...")
-            self.ingest_requested.emit(self.current_notebook(), path)
+            self.start_ingest(path)
+
+    def start_ingest(self, path: str) -> None:
+        # Không khóa nút Hỏi: nạp và hỏi là hai luồng.
+        self._ingesting = True
+        self.add_pdf_btn.setEnabled(False)
+        self.delete_doc_btn.setEnabled(False)
+        self.ingest_label.setText(f"Đang nạp {Path(path).name}")
+        self.ingest_label.show()
+        self.ingest_bar.setValue(0)
+        self.ingest_bar.show()
+        self.status.setText("Đang nạp tài liệu...")
+        self.ingest_requested.emit(self.current_notebook(), path)
+
+    def _delete_document(self, confirm: bool = True):
+        document_id = self._selected_document()
+        if document_id is None or self._ingesting:
+            return
+        title = self.documents.currentItem().text()
+        if confirm and QMessageBox.question(
+            self, "Xoá tài liệu",
+            f"Xoá \"{title}\" khỏi notebook? Tóm tắt, quiz và thẻ của tài liệu này cũng bị xoá. "
+            "File gốc trên máy không bị xoá.",
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        removed = service.delete_document(self.conn, self.current_notebook(), int(document_id))
+        self.status.setText(f"Đã xoá tài liệu ({removed} đoạn).")
+        self._refresh_documents()
+
+    def _empty_action(self):
+        if self.current_notebook() is None:
+            self._new_notebook()
+        else:
+            self._add_pdf()
 
     def _show_brief(self, brief: dict):
+        if brief.get("error"):
+            self.summary_state.set_error(f"Không viết được tóm tắt: {brief['error']}", retry=True)
+            self.summary_label.setText("")
+            return
         questions = brief.get("questions") or []
         self.summary_label.setText(brief.get("summary") or "")
-        for index, button in enumerate(self.suggest_buttons):
-            if index < len(questions) and questions[index]:
-                button.setText(questions[index])
-                button.show()
-            else:
-                button.hide()
+        has_any = False
+        for index in range(3):
+            text = questions[index] if index < len(questions) else ""
+            for buttons in (self.suggest_buttons, self.summary_question_buttons):
+                buttons[index].setText(text)
+                buttons[index].setVisible(bool(text))
+            has_any = has_any or bool(text)
+        self.suggest_label.setVisible(has_any)
+        if brief.get("summary"):
+            self.summary_state.show_content()
+        else:
+            self.summary_state.set_empty(
+                "Chưa có tóm tắt", "Model chưa trả về tóm tắt hợp lệ cho tài liệu này.",
+                "Viết lại tóm tắt")
 
     def _ask_suggestion(self, index: int):
-        button = self.suggest_buttons[index]
-        self.question.setText(button.text())
+        self._ask_text(self.suggest_buttons[index].text())
+
+    def _ask_text(self, text: str):
+        self.question.setText(text)
+        self.show_view("chat")
         self._ask()
 
     def _selected_document(self) -> int | None:
@@ -221,12 +518,29 @@ class MainWindow(QMainWindow):
             return None
         return item.data(Qt.ItemDataRole.UserRole)
 
+    def _selected_title(self) -> str:
+        item = self.documents.currentItem()
+        if item is None:
+            return ""
+        return item.data(Qt.ItemDataRole.UserRole + 1) or item.text()
+
+    def _request_summary(self):
+        document_id = self._selected_document()
+        if document_id is None:
+            return
+        self.summary_state.set_loading(f"Đang viết tóm tắt cho {self._selected_title()}...")
+        self.summarize_requested.emit(int(document_id))
+
     def _request_quiz(self):
         document_id = self._selected_document()
         if document_id is None:
             self.status.setText("Hãy chọn một tài liệu.")
             return
+        self.show_view("quiz")
+        self.quiz_state.set_loading(
+            f"Đang tạo quiz từ {self._selected_title()}. Trên CPU có thể mất khoảng một phút.")
         self.status.setText("Đang tạo quiz...")
+        self.quiz_btn.setEnabled(False)
         self.quiz_requested.emit(int(document_id), 4)
 
     def _request_cards(self):
@@ -234,7 +548,11 @@ class MainWindow(QMainWindow):
         if document_id is None:
             self.status.setText("Hãy chọn một tài liệu.")
             return
+        self.show_view("cards")
+        self.cards_state.set_loading(
+            f"Đang tạo thẻ từ {self._selected_title()}. Trên CPU có thể mất khoảng một phút.")
         self.status.setText("Đang tạo thẻ...")
+        self.cards_btn.setEnabled(False)
         self.cards_requested.emit(int(document_id), 6)
 
     def _load_saved_study(self, _item=None):
@@ -244,13 +562,53 @@ class MainWindow(QMainWindow):
         quiz = db.latest_study_set(self.conn, int(document_id), "quiz")
         if quiz:
             self.study_pane.show_quiz(quiz)
+            self.quiz_state.show_content()
+        cards = db.latest_study_set(self.conn, int(document_id), "cards")
+        if cards:
+            self.study_pane.show_cards(cards)
+            self.cards_state.show_content()
+
+    def _on_document_changed(self, current, _previous=None):
+        has_doc = current is not None
+        self.delete_doc_btn.setEnabled(has_doc and not self._ingesting)
+        self.quiz_btn.setEnabled(has_doc)
+        self.cards_btn.setEnabled(has_doc)
+        title = self._selected_title()
+        for label in (self.quiz_doc, self.cards_doc):
+            label.setText(f"Từ: {title}" if has_doc else "")
+        if not has_doc:
+            for state in (self.summary_state, self.quiz_state, self.cards_state):
+                state.set_empty("Chưa chọn tài liệu",
+                                "Chọn một tài liệu ở thanh bên trái để xem phần này.")
+            return
+        document_id = int(self._selected_document())
+        self.summary_title.setText(title)
+        brief = db.get_brief(self.conn, document_id)
+        if brief:
+            self._show_brief(brief)
+        elif self._brief_doc != document_id:
+            self.summary_state.set_empty(
+                "Chưa có tóm tắt",
+                "Tóm tắt và ba câu hỏi gợi ý được viết ngay sau khi nạp tài liệu.",
+                "Viết tóm tắt")
+        if not db.latest_study_set(self.conn, document_id, "quiz"):
+            self.quiz_state.set_empty("Chưa có quiz",
+                                      "Bấm Tạo quiz để có câu trắc nghiệm bám đúng chữ trong "
+                                      "tài liệu, có chấm điểm.")
+        if not db.latest_study_set(self.conn, document_id, "cards"):
+            self.cards_state.set_empty("Chưa có thẻ",
+                                       "Bấm Tạo thẻ để có flashcard thuật ngữ và nghĩa, "
+                                       "bấm Lật thẻ để xem mặt sau.")
+        self._load_saved_study()
 
     def _ask(self):
         q = self.question.text().strip()
         if not q or self.current_notebook() is None:
             return
+        self.error_banner.hide()
         self.chat.begin_user(q)
         self.citations.clear()
+        self._update_citations_hint()
         self._streaming = True
         self.status.setText("Đang tìm và trả lời...")
         self.ask_btn.setEnabled(False)
@@ -268,9 +626,16 @@ class MainWindow(QMainWindow):
     # ---------- Nhận kết quả từ luồng nền ----------
     def _on_warmup(self, message: str):
         self.status.setText(message)
+        if message.startswith(("Không", "Chưa")):
+            self.device_label.setText("Thiết bị: chưa có model")
+
+    def _on_device(self, label: str):
+        self.device_label.setText(f"Thiết bị: {label}")
+        self.device_label.setToolTip(label)
 
     def _on_progress(self, pct: int, message: str):
         self.status.setText(f"{pct}% {message}")
+        self.ingest_bar.setValue(int(pct))
 
     def _on_token(self, text: str):
         self.chat.append_token(text)
@@ -292,6 +657,10 @@ class MainWindow(QMainWindow):
                 text = answer.text if not footer else answer.text + "\n\n*" + footer + "*"
                 self.chat.finish_assistant(text)
             self._fill_citations(answer.citations)
+            line = timing_line(answer.stats)
+            if line:
+                self.timing_label.setText(f"Câu trả lời cuối: {line}")
+        self._update_citations_hint()
         if answer.stats.get("cancelled"):
             self.status.setText("Đã hủy câu hỏi.")
         else:
@@ -303,28 +672,75 @@ class MainWindow(QMainWindow):
         self.ask_btn.setEnabled(True)
 
     def _on_ingest_done(self, result: dict):
+        self._ingesting = False
+        self.ingest_bar.hide()
+        self.ingest_label.hide()
         if result.get("cancelled"):
             self.status.setText(result.get("reason", "Đã hủy nạp tài liệu."))
         elif result.get("skipped"):
             self.status.setText(result["reason"])
         else:
-            kind = result.get("kind", "pdf")
-            unit = {"pdf": "trang", "docx": "đoạn", "pptx": "slide"}.get(kind, "phần")
+            unit = UNIT.get(result.get("kind", "pdf"), "phần")
             self.status.setText(f"Đã nạp {result['pages']} {unit}, {result['chunks']} đoạn.")
-        self._refresh_documents()
         self.add_pdf_btn.setEnabled(True)
         document_id = result.get("document_id")
+        self._refresh_documents(select_document=document_id)
         if document_id and not result.get("cancelled") and not result.get("skipped"):
-            self.summary_label.setText("Đang viết tóm tắt...")
+            self._brief_doc = int(document_id)
+            self.summary_state.set_loading("Đang viết tóm tắt và ba câu hỏi gợi ý...")
             self.summarize_requested.emit(int(document_id))
 
+    def _on_quiz(self, items):
+        self.quiz_btn.setEnabled(self._selected_document() is not None)
+        self.study_pane.show_quiz(items or [])
+        if items:
+            self.quiz_state.show_content()
+            self.status.setText(f"Đã tạo {len(items)} câu quiz.")
+        else:
+            self.quiz_state.set_empty(
+                "Không có câu nào bám đúng tài liệu",
+                "Model trả về câu không trích được nguyên văn từ tài liệu nên app đã bỏ. "
+                "Thử tạo lại.", "Tạo lại")
+            self.status.setText("Quiz trống.")
+
+    def _on_cards(self, cards):
+        self.cards_btn.setEnabled(self._selected_document() is not None)
+        self.study_pane.show_cards(cards or [])
+        if cards:
+            self.cards_state.show_content()
+            self.status.setText(f"Đã tạo {len(cards)} thẻ.")
+        else:
+            self.cards_state.set_empty(
+                "Không có thẻ nào bám đúng tài liệu",
+                "Model trả về thẻ không trích được nguyên văn từ tài liệu nên app đã bỏ. "
+                "Thử tạo lại.", "Tạo lại")
+            self.status.setText("Không có thẻ.")
+
     def _on_failed(self, message: str):
+        """Lỗi hiện ngay tại chỗ đang làm, không bật hộp thoại chặn màn hình."""
         self.status.setText(message)
-        QMessageBox.warning(self, "Lỗi", message)
         self.ask_btn.setEnabled(True)
         self.add_pdf_btn.setEnabled(True)
+        if "quiz" in message:
+            self.quiz_btn.setEnabled(True)
+            self.quiz_state.set_error(message, retry=True)
+        elif "thẻ" in message:
+            self.cards_btn.setEnabled(True)
+            self.cards_state.set_error(message, retry=True)
+        elif "nạp" in message:
+            self._ingesting = False
+            self.ingest_bar.hide()
+            self.ingest_label.setText(message)
+            self.ingest_label.show()
+            self._refresh_documents()
+        else:
+            self._streaming = False
+            self.error_banner.setText(message)
+            self.error_banner.show()
 
     def _open_citation(self, item: QListWidgetItem):
+        if not self.right_panel.isVisible():
+            self.panel_btn.setChecked(True)
         path = item.data(Qt.ItemDataRole.UserRole) or ""
         page = item.data(Qt.ItemDataRole.UserRole + 1)
         quote = item.data(Qt.ItemDataRole.UserRole + 2) or ""
@@ -350,6 +766,9 @@ class MainWindow(QMainWindow):
         item.setData(Qt.ItemDataRole.UserRole + 1, page)
         item.setData(Qt.ItemDataRole.UserRole + 2, quote)
 
+    def _update_citations_hint(self) -> None:
+        self.citations_empty.setVisible(self.citations.count() == 0)
+
     def _reload_history(self) -> None:
         if self._streaming or self.current_notebook() is None:
             return
@@ -358,7 +777,6 @@ class MainWindow(QMainWindow):
         self.citations.clear()
         for row in reversed(rows):
             if row["role"] == "assistant" and row["citations_json"] not in ("", "[]"):
-                self.citations.clear()
                 for raw in json.loads(row["citations_json"]):
                     self._add_citation_item(
                         citation_caption(
@@ -371,6 +789,7 @@ class MainWindow(QMainWindow):
                         citation_tip(raw.get("chunk_id")),
                     )
                 break
+        self._update_citations_hint()
 
     def _refresh_notebooks(self, select: int | None = None):
         self.notebook_box.blockSignals(True)
@@ -380,15 +799,42 @@ class MainWindow(QMainWindow):
         if select is not None:
             self.notebook_box.setCurrentIndex(self.notebook_box.findData(select))
         self.notebook_box.blockSignals(False)
+        self.delete_notebook_btn.setEnabled(self.notebook_box.count() > 0)
         self._refresh_documents()
 
-    def _refresh_documents(self):
+    def _refresh_documents(self, _index=None, select_document: int | None = None):
+        keep = select_document or self._selected_document()
         self.documents.clear()
+        docs = []
         if self.current_notebook() is not None:
-            for d in db.list_documents(self.conn, self.current_notebook()):
-                unit = {"pdf": "trang", "docx": "đoạn", "pptx": "slide"}.get(d["kind"], "phần")
-                item = self.documents.add_wrapped(f"{d['title']} ({d['n_pages']} {unit})")
-                item.setData(Qt.ItemDataRole.UserRole, d["id"])
+            docs = db.list_documents(self.conn, self.current_notebook())
+        p = self._palette
+        for d in docs:
+            unit = UNIT.get(d["kind"], "phần")
+            status = STATUS_TEXT.get(d["status"], d["status"])
+            color = p.danger if d["status"] == "error" else p.muted
+            display = (f"{html.escape(d['title'])}<br><span style='color:{color}; "
+                       f"font-size:11px'>{d['n_pages']} {unit} · {status}</span>")
+            item = self.documents.add_wrapped(f"{d['title']} ({d['n_pages']} {unit})",
+                                              d["path"], display)
+            item.setData(Qt.ItemDataRole.UserRole, d["id"])
+            item.setData(Qt.ItemDataRole.UserRole + 1, d["title"])
+            if keep is not None and d["id"] == keep:
+                self.documents.setCurrentItem(item)
+        self.docs_empty.setVisible(not docs)
+        self.documents.setVisible(bool(docs))
+        if self.documents.currentItem() is None:
+            self._on_document_changed(None)
+        if self.current_notebook() is None:
+            self.chat_state.set_empty("Chưa có notebook",
+                                      "Notebook gom tài liệu của một môn học. Tạo một notebook "
+                                      "rồi thêm giáo trình hoặc bài giảng.", "Tạo notebook")
+        elif not docs:
+            self.chat_state.set_empty("Notebook chưa có tài liệu",
+                                      "Thêm PDF, DOCX hoặc PPTX. App đọc, chia đoạn và lập chỉ "
+                                      "mục ngay trên máy, không gửi lên mạng.", "Thêm tài liệu")
+        else:
+            self.chat_state.show_content()
         self._reload_history()
 
     def closeEvent(self, event):
@@ -407,3 +853,27 @@ class MainWindow(QMainWindow):
         elif self._models is not None:
             self._models.release_all()
         super().closeEvent(event)
+
+
+def _scroll(widget: QWidget) -> QScrollArea:
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setWidget(widget)
+    return area
+
+
+def _with_header(title: str, subtitle: QLabel, action: QPushButton, body: QWidget) -> QWidget:
+    view = QWidget()
+    layout = QVBoxLayout(view)
+    layout.setContentsMargins(SPACE.xl, SPACE.lg, SPACE.xl, SPACE.lg)
+    layout.setSpacing(SPACE.md)
+    head = QHBoxLayout()
+    name = QLabel(title)
+    name.setObjectName("ViewTitle")
+    head.addWidget(name)
+    head.addWidget(subtitle, 1)
+    head.addWidget(action)
+    layout.addLayout(head)
+    layout.addWidget(body, 1)
+    return view

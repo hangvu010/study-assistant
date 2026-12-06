@@ -8,6 +8,7 @@ import re
 from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import QTextBrowser
 
+from study_assistant.ui.tokens import LIGHT, Palette
 from study_assistant.ui.wrapping import wrap_text_edit
 
 _BODY = re.compile(r"<body[^>]*>(.*)</body>", re.DOTALL | re.IGNORECASE)
@@ -40,6 +41,12 @@ class ChatView(QTextBrowser):
         self.setOpenExternalLinks(False)
         self._turns: list[tuple[str, str]] = []
         self._live = ""
+        self._palette: Palette = LIGHT
+        self._render()
+
+    def set_palette(self, palette: Palette) -> None:
+        """Màu lấy từ token, nên đổi sáng/tối thì vẽ lại khung chat."""
+        self._palette = palette
         self._render()
 
     def load_rows(self, rows) -> None:
@@ -71,25 +78,31 @@ class ChatView(QTextBrowser):
         self._render()
 
     def _render(self) -> None:
-        blocks = [_bubble(role, text) for role, text in self._turns]
+        p = self._palette
+        blocks = [_bubble(role, text, p) for role, text in self._turns]
         if self._live:
-            blocks.append(_bubble("assistant", self._live))
+            blocks.append(_bubble("assistant", self._live, p))
         if not blocks:
-            self.setHtml("<p style='color:#666'>Hỏi một câu về tài liệu đã nạp.</p>")
+            self.setHtml(f"<p style='color:{p.muted}'>Chưa có câu hỏi nào trong notebook này. "
+                         "Gõ câu hỏi ở ô bên dưới, hoặc bấm một câu gợi ý.</p>")
             return
         self.setHtml("".join(blocks))
         self.moveCursor(self.textCursor().MoveOperation.End)
 
 
-def _bubble(role: str, text: str) -> str:
+def _bubble(role: str, text: str, p: Palette = LIGHT) -> str:
+    """Câu hỏi nằm trên nền giấy đậm hơn; câu trả lời nằm trên nền trang, có vạch nhấn bên trái.
+
+    Qt rich text chỉ hiểu một phần CSS, nên dùng bảng một ô để có nền và lề.
+    """
     who = "Bạn" if role == "user" else "Trợ lý"
-    color = "#dbe7ff" if role == "user" else "#f3f4f6"
-    align = "right" if role == "user" else "left"
+    bg = p.user_turn if role == "user" else p.surface
+    rule = p.border if role == "user" else p.accent
     return (
-        f"<div align='{align}' style='margin:6px 0'>"
-        f"<div style='display:inline-block; background:{color}; border-radius:10px; "
-        f"padding:8px 10px; max-width:92%'>"
-        f"<div style='font-size:12px; color:#444'>{who}</div>"
+        f"<table width='100%' cellspacing='0' cellpadding='0' style='margin:0 0 10px 0'><tr>"
+        f"<td width='3' bgcolor='{rule}'></td>"
+        f"<td bgcolor='{bg}' style='padding:8px 12px; color:{p.text}'>"
+        f"<div style='font-size:11px; color:{p.muted}; font-weight:600'>{who}</div>"
         f"{markdown_fragment(text)}"
-        f"</div></div>"
+        f"</td></tr></table>"
     )

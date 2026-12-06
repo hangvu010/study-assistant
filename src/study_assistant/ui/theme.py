@@ -1,20 +1,17 @@
-"""Hai giao diện sáng và tối. Chỉ đổi màu, không đổi cách app hoạt động.
+"""Hai giao diện sáng và tối, sinh từ token (ui/tokens.py) qua ui/qss.py.
 
 Lựa chọn nằm trong QSettings để lần mở sau giữ nguyên. Mặc định là sáng.
+Xem docs/adr/0003-giao-dien-qss-thuan.md vì sao dùng QSS thuần.
 """
 from PySide6.QtCore import QSettings
 
-LIGHT = """
-QWidget { background: #f7f4ef; color: #1c1917; }
-QLineEdit, QTextEdit, QListWidget, QComboBox, QTextBrowser { background: #fffdf8; color: #1c1917; }
-QPushButton { background: #efe7da; color: #1c1917; padding: 4px 8px; }
-"""
+from study_assistant.ui.qss import build_qss
+from study_assistant.ui.tokens import DARK as DARK_PALETTE
+from study_assistant.ui.tokens import LIGHT as LIGHT_PALETTE
+from study_assistant.ui.tokens import palette
 
-DARK = """
-QWidget { background: #1c1917; color: #f5f5f4; }
-QLineEdit, QTextEdit, QListWidget, QComboBox, QTextBrowser { background: #292524; color: #f5f5f4; }
-QPushButton { background: #44403c; color: #f5f5f4; padding: 4px 8px; }
-"""
+LIGHT = build_qss(LIGHT_PALETTE)
+DARK = build_qss(DARK_PALETTE)
 
 
 def settings() -> QSettings:
@@ -30,4 +27,7 @@ def apply_theme(widget, name: str) -> str:
     chosen = "dark" if name == "dark" else "light"
     widget.setStyleSheet(DARK if chosen == "dark" else LIGHT)
     settings().setValue("theme", chosen)
+    hook = getattr(widget, "on_palette_changed", None)
+    if callable(hook):
+        hook(palette(chosen))
     return chosen

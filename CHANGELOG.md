@@ -4,6 +4,11 @@
 
 ## [Chưa phát hành]
 
+### 06/12/2026: sửa hai lỗi tìm ra khi chụp giao diện
+
+- Tô vàng trích dẫn trước đây không hề hiện trong app: QPdfView (QtPdf) không vẽ annotation của PDF. Giờ bản sao gọi `bake()` để biến highlight thành nội dung trang. Khi cụm 12 từ đầu không khớp vì PDF xuống dòng, app thử các cụm 6 từ trong 48 từ đầu đoạn. Test mới render trang bằng `QPdfDocument` và đếm điểm ảnh vàng.
+- Quiz từng ra câu chép nguyên khuôn mẫu trong prompt ("câu hỏi" với bốn lựa chọn "a", "b", "c", "d"). Giờ prompt dùng chỗ trống trong ngoặc nhọn và dặn thay bằng nội dung thật, còn bộ kiểm tra bỏ câu hoặc thẻ còn chữ mẫu, còn ngoặc nhọn, hoặc có hai lựa chọn trùng nhau.
+
 ### 06/12/2026: kiểm tra lại đợt 01/12 và script chụp giao diện
 
 Chạy lại trên máy Linux chỉ có CPU (máy của Grok Bot): `python -m pytest -q` (gồm cả test `-m model`) cho 85 passed trong 143,6 giây, `ruff check .` sạch. Không có lỗi phải sửa.

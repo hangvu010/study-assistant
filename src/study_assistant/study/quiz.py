@@ -9,6 +9,18 @@ from study_assistant.study.brief import extract_json_object
 _SYSTEM = "Bạn chỉ trả về một đối tượng JSON, không markdown, không giải thích."
 
 
+# Chữ mẫu trong prompt. Model nhỏ hay chép y nguyên khuôn mẫu thay vì viết câu thật
+# (lần chạy ui_smoke 06/12 ra câu "câu hỏi" với bốn lựa chọn "a", "b", "c", "d").
+PLACEHOLDERS = {"câu hỏi", "a", "b", "c", "d", "vì sao", "thuật ngữ", "nghĩa ngắn"}
+
+
+def placeholder(text: str) -> bool:
+    cleaned = str(text).strip()
+    if cleaned.startswith("<") and cleaned.endswith(">"):
+        return True  # còn nguyên chỗ trống trong ngoặc nhọn của prompt
+    return " ".join(str(text).split()).casefold().strip(" .?:") in PLACEHOLDERS
+
+
 def grounded(citation: str, chunks: list[str]) -> bool:
     needle = " ".join(str(citation).split()).casefold()
     if len(needle) < 8:
@@ -88,6 +100,10 @@ def _quiz_item(item, chunks: list[str]) -> dict | None:
         return None
     if not isinstance(citation, str) or not grounded(citation, chunks):
         return None
+    if placeholder(question) or any(placeholder(choice) for choice in choices):
+        return None
+    if len({choice.strip().casefold() for choice in choices}) != 4:
+        return None  # bốn lựa chọn phải khác nhau
     return {
         "question": question.strip(),
         "choices": [choice.strip() for choice in choices],
@@ -109,6 +125,8 @@ def _card_item(item, chunks: list[str]) -> dict | None:
         return None
     if not isinstance(citation, str) or not grounded(citation, chunks):
         return None
+    if placeholder(front) or placeholder(back):
+        return None
     return {
         "front": front.strip(),
         "back": back.strip(),
@@ -120,10 +138,12 @@ def _quiz_prompt(chunks: list[str], n: int) -> str:
     body = "\n\n".join(text[:400] for text in chunks[:8])
     user = (
         f"Tài liệu:\n{body}\n\n"
-        f'Viết JSON {{"items": [{{"question": "câu hỏi", "choices": ["a", "b", "c", "d"], '
-        f'"answer": 0, "explanation": "vì sao", '
+        f'Viết JSON {{"items": [{{"question": "<câu hỏi về một ý trong tài liệu>", '
+        f'"choices": ["<lựa chọn 1>", "<lựa chọn 2>", "<lựa chọn 3>", "<lựa chọn 4>"], '
+        f'"answer": 0, "explanation": "<vì sao đáp án đúng>", '
         f'"citation": "cụm nguyên văn trong tài liệu, ít nhất 8 ký tự"}}]}} '
-        f"với đúng {n} câu. answer là số từ 0 đến 3. Chỉ JSON."
+        f"với đúng {n} câu. Thay mọi chỗ trong ngoặc nhọn bằng nội dung thật lấy từ tài liệu. "
+        f"Bốn lựa chọn khác nhau, chỉ một lựa chọn đúng. answer là số từ 0 đến 3. Chỉ JSON."
     )
     return chatml(_SYSTEM, user)
 
@@ -132,8 +152,9 @@ def _cards_prompt(chunks: list[str], n: int) -> str:
     body = "\n\n".join(text[:400] for text in chunks[:8])
     user = (
         f"Tài liệu:\n{body}\n\n"
-        f'Viết JSON {{"cards": [{{"front": "thuật ngữ", "back": "nghĩa ngắn", '
+        f'Viết JSON {{"cards": [{{"front": "<thuật ngữ trong tài liệu>", '
+        f'"back": "<nghĩa ngắn theo tài liệu>", '
         f'"citation": "cụm nguyên văn trong tài liệu, ít nhất 8 ký tự"}}]}} '
-        f"với đúng {n} thẻ. Chỉ JSON."
+        f"với đúng {n} thẻ. Thay mọi chỗ trong ngoặc nhọn bằng nội dung thật. Chỉ JSON."
     )
     return chatml(_SYSTEM, user)

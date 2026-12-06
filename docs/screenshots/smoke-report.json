@@ -1,0 +1,58 @@
+{
+  "pdf": "vi_sample.pdf",
+  "steps": {
+    "khởi động model": {
+      "ok": true,
+      "seconds": 2.9,
+      "message": "Mô hình đã sẵn sàng (CPU)."
+    },
+    "nạp PDF": {
+      "ok": true,
+      "seconds": 6.6,
+      "chunks": 4
+    },
+    "tóm tắt + 3 câu gợi ý": {
+      "ok": true,
+      "seconds": 11.9,
+      "n_questions": 3
+    },
+    "hỏi đáp (streaming)": {
+      "ok": true,
+      "seconds": 8.9,
+      "tokens_streamed": 24,
+      "refused": false,
+      "citations": 1,
+      "first_token_ms": 7186,
+      "total_ms": 8812
+    },
+    "bấm trích dẫn": {
+      "ok": true,
+      "seconds": 0.8,
+      "citations": 1
+    },
+    "tạo quiz": {
+      "ok": true,
+      "seconds": 40.0,
+      "n_items": 1
+    },
+    "tạo flashcard": {
+      "ok": true,
+      "seconds": 29.3,
+      "n_cards": 4
+    },
+    "đổi sáng/tối": {
+      "ok": true,
+      "seconds": 0.0,
+      "theme": "dark"
+    }
+  },
+  "shots": [
+    "docs/screenshots/00-trong.png",
+    "docs/screenshots/01-tom-tat.png",
+    "docs/screenshots/03-tra-loi.png",
+    "docs/screenshots/04-trich-dan.png",
+    "docs/screenshots/05-quiz.png",
+    "docs/screenshots/06-flashcard.png",
+    "docs/screenshots/07-giao-dien-toi.png"
+  ]
+}

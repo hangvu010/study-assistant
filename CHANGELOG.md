@@ -4,6 +4,12 @@
 
 ## [Chưa phát hành]
 
+### 06/12/2026: kiểm tra lại đợt 01/12 và script chụp giao diện
+
+Chạy lại trên máy Linux chỉ có CPU (máy của Grok Bot): `python -m pytest -q` (gồm cả test `-m model`) cho 85 passed trong 143,6 giây, `ruff check .` sạch. Không có lỗi phải sửa.
+
+Thêm `scripts/ui_smoke.py`: mở cửa sổ thật ở chế độ không màn hình với model thật, nạp `tests/fixtures/vi_sample.pdf`, đợi tóm tắt, hỏi một câu, bấm trích dẫn, tạo quiz, tạo thẻ, đổi sáng/tối, rồi lưu ảnh vào `docs/screenshots/` và số đo vào `docs/screenshots/smoke-report.json`. Lần chạy đầu: mọi bước OK. Hỏi đáp: token đầu 7,2 s, tổng 8,8 s (CPU). Quiz xin 4 câu nhưng chỉ giữ được 1 câu bám tài liệu (40,0 s). Thẻ: 4 thẻ (29,3 s).
+
 ### 01/12/2026: giao diện sáng hoặc tối
 
 Nút "Sáng/Tối" đổi màu nền và chữ. Lựa chọn được nhớ bằng QSettings. Mặc định vẫn là nền sáng.

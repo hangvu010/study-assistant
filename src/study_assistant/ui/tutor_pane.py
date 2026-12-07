@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
@@ -36,6 +37,7 @@ def percent(level: float) -> str:
 class TutorPane(QWidget):
     start_requested = Signal(str)          # mục tiêu (có thể rỗng)
     answer_chosen = Signal(int)            # chỉ số lựa chọn; -1 = Không biết
+    resume_requested = Signal()            # tiếp tục buổi học đã lưu
     next_requested = Signal()
     plan_confirmed = Signal(list)          # id các ý người học giữ lại
     source_requested = Signal()            # mở nguồn của lời giảng ở panel phải
@@ -59,6 +61,9 @@ class TutorPane(QWidget):
         bar.addStretch(1)
         root.addLayout(bar)
 
+        self.notice_label = _label("Muted")      # "Đã hủy...", "Đã dùng lại câu cũ..."
+        self.notice_label.hide()
+        root.addWidget(self.notice_label)
         self.stack = QStackedWidget()
         root.addWidget(self.stack, 1)
         self.pages: dict[str, QWidget] = {}
@@ -89,9 +94,14 @@ class TutorPane(QWidget):
         self.goal.setPlaceholderText("Mục tiêu (không bắt buộc), ví dụ: hiểu ngăn xếp dùng để làm gì")
         self.goal.returnPressed.connect(lambda: self.start_requested.emit(self.goal.text()))
         self.start_hint = _label("Muted")
+        self.resume_btn = QPushButton("Tiếp tục buổi học trước")
+        self.resume_btn.setObjectName("Primary")
+        self.resume_btn.clicked.connect(self.resume_requested.emit)
+        self.resume_btn.hide()
         layout.addWidget(intro)
         layout.addWidget(self.goal)
         layout.addWidget(self.start_hint)
+        layout.addWidget(self.resume_btn, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addStretch(1)
 
     def _build_question(self) -> None:
@@ -101,11 +111,20 @@ class TutorPane(QWidget):
         self.source_btn = QPushButton("Xem nguồn trong tài liệu")
         self.source_btn.clicked.connect(self.source_requested.emit)
         self.step = _label("Muted")
+        self.thought_label = _label("Muted")
+        self.thought_label.setText(
+            "Nghĩ thành lời (không bắt buộc): bạn hiểu ý này thế nào? "
+            "Nếu trả lời sai, trợ lý sẽ sửa đúng chỗ bạn hiểu chưa đúng.")
+        self.thought = QPlainTextEdit()
+        self.thought.setPlaceholderText("Ví dụ: Tôi nghĩ ngăn xếp lấy phần tử vào đầu tiên ra trước...")
+        self.thought.setFixedHeight(64)
         self.prompt = _label("Question")
         self.choice_buttons: list[QPushButton] = []
         layout.addWidget(self.lesson_title)
         layout.addWidget(self.lesson)
         layout.addWidget(self.source_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.thought_label)
+        layout.addWidget(self.thought)
         layout.addWidget(self.step)
         layout.addWidget(self.prompt)
         for index in range(4):
@@ -120,6 +139,7 @@ class TutorPane(QWidget):
         self.next_btn = QPushButton("Tiếp")
         self.next_btn.setObjectName("Primary")
         self.next_btn.clicked.connect(self.next_requested.emit)
+        self.next_btn.clicked.connect(self.thought.clear)   # ý mới hoặc lần giảng lại: ô trống
         row.addWidget(self.unknown_btn)
         row.addStretch(1)
         row.addWidget(self.next_btn)
@@ -166,9 +186,14 @@ class TutorPane(QWidget):
         self.stack.setCurrentWidget(self.pages[name])
         self.current_page = name
 
-    def reset(self, hint: str = "") -> None:
+    def thought_text(self) -> str:
+        return self.thought.toPlainText().strip()
+
+    def reset(self, hint: str = "", resumable: bool = False) -> None:
         self.snapshot = {"phase": "idle"}
         self.start_hint.setText(hint)
+        self.resume_btn.setVisible(resumable)
+        self.notice_label.hide()
         self._mark_phase("idle")
         self.show_page("start")
 
@@ -181,9 +206,13 @@ class TutorPane(QWidget):
     def render(self, snap: dict) -> None:
         self.snapshot = snap
         phase = snap["phase"]
+        notice = snap.get("notice", "") if phase != "idle" else ""
+        self.notice_label.setText(notice)
+        self.notice_label.setVisible(bool(notice))
         self._mark_phase(phase)
         if phase == "idle":
             self.start_hint.setText(snap.get("notice", ""))
+            self.resume_btn.hide()
             self.show_page("start")
         elif phase == "plan":
             self._render_plan(snap["plan"])
@@ -199,6 +228,11 @@ class TutorPane(QWidget):
         lesson = snap.get("lesson") if snap["phase"] == "teach" else None
         for widget in (self.lesson_title, self.lesson, self.source_btn):
             widget.setVisible(lesson is not None)
+        asking = lesson is not None and snap.get("feedback") is None and snap.get("question")
+        self.thought_label.setVisible(bool(asking))
+        self.thought.setVisible(bool(asking))
+        if not asking and snap.get("feedback") is None:
+            self.thought.clear()        # sang ý mới thì ô trống lại
         if lesson:
             again = " (giảng lại)" if lesson.get("retry") else ""
             self.lesson_title.setText(f"{lesson['name']}{again}")

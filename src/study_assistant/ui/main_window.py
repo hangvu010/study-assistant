@@ -79,7 +79,8 @@ class MainWindow(QMainWindow):
     quiz_requested = Signal(int, int)
     cards_requested = Signal(int, int)
     tutor_start_requested = Signal(int, str)
-    tutor_answer_requested = Signal(int)
+    tutor_answer_requested = Signal(int, str)
+    tutor_resume_requested = Signal(int)
     tutor_next_requested = Signal()
     tutor_confirm_requested = Signal(list)
 
@@ -284,10 +285,19 @@ class MainWindow(QMainWindow):
         self.tutor_btn = QPushButton("Bắt đầu buổi học")
         self.tutor_btn.setObjectName("Primary")
         self.tutor_btn.setEnabled(False)
+        self.tutor_cancel_btn = QPushButton("Hủy")
+        self.tutor_cancel_btn.setToolTip("Dừng việc trợ lý đang soạn. Buổi học về đúng chỗ trước đó")
+        self.tutor_cancel_btn.hide()
+        tutor_actions = QWidget()
+        tutor_row = QHBoxLayout(tutor_actions)
+        tutor_row.setContentsMargins(0, 0, 0, 0)
+        tutor_row.setSpacing(SPACE.sm)
+        tutor_row.addWidget(self.tutor_cancel_btn)
+        tutor_row.addWidget(self.tutor_btn)
         self.tutor_state = StatePanel(_scroll(self.tutor_pane))
         self.tutor_state.set_empty("Chưa chọn tài liệu",
                                    "Chọn một tài liệu ở thanh bên trái để học cùng trợ lý.")
-        tutor_view = _with_header("Học cùng trợ lý", self.tutor_doc, self.tutor_btn,
+        tutor_view = _with_header("Học cùng trợ lý", self.tutor_doc, tutor_actions,
                                   self.tutor_state)
 
         self.tabs.addTab(self.chat_state, "Hỏi đáp")
@@ -373,6 +383,7 @@ class MainWindow(QMainWindow):
         if hasattr(self.ask_worker, "tutor_ready"):
             self.tutor_start_requested.connect(self.ask_worker.tutor_start)
             self.tutor_answer_requested.connect(self.ask_worker.tutor_answer)
+            self.tutor_resume_requested.connect(self.ask_worker.tutor_resume)
             self.tutor_next_requested.connect(self.ask_worker.tutor_next)
             self.tutor_confirm_requested.connect(self.ask_worker.tutor_confirm)
             self.ask_worker.tutor_ready.connect(self._on_tutor)
@@ -385,6 +396,8 @@ class MainWindow(QMainWindow):
         self.delete_doc_btn.clicked.connect(self._delete_document)
         self.quiz_btn.clicked.connect(self._request_quiz)
         self.tutor_btn.clicked.connect(self._request_tutor)
+        self.tutor_cancel_btn.clicked.connect(self._cancel_tutor)
+        self.tutor_pane.resume_requested.connect(self._resume_tutor)
         self.tutor_pane.start_requested.connect(lambda _goal: self._request_tutor())
         self.tutor_pane.answer_chosen.connect(self._tutor_answer)
         self.tutor_pane.next_requested.connect(self._tutor_next)
@@ -435,6 +448,7 @@ class MainWindow(QMainWindow):
         self.quiz_btn.setIcon(icon("list-checks", p.accent_text))
         self.cards_btn.setIcon(icon("layers", p.accent_text))
         self.tutor_btn.setIcon(icon("graduation-cap", p.accent_text))
+        self.tutor_cancel_btn.setIcon(icon("square", p.text))
         self.tutor_pane.source_btn.setIcon(icon("book-open", p.text))
         for index, name in enumerate(("message-square", "file-text", "list-checks", "layers",
                                       "graduation-cap")):
@@ -593,6 +607,8 @@ class MainWindow(QMainWindow):
             return
         self.show_view("tutor")
         self.tutor_btn.setEnabled(False)
+        self.tutor_cancel_btn.setEnabled(True)
+        self.tutor_cancel_btn.show()
         self.tutor_state.set_loading(
             f"Đang đọc {self._selected_title()} để rút ý chính và soạn câu đo. "
             "Mỗi bước mất vài giây tới vài chục giây tùy máy.")
@@ -606,21 +622,42 @@ class MainWindow(QMainWindow):
             return
         self._tutor_doc = document_id
         self.tutor_btn.setText("Bắt đầu buổi học")
-        self.tutor_pane.reset(_tutor_hint(tutor_store.load_session(self.conn, document_id)))
+        session = tutor_store.load_session(self.conn, document_id)
+        self.tutor_pane.reset(_tutor_hint(session, self.conn, document_id),
+                              bool(session and session.get("state")))
         self.tutor_state.show_content()
 
     def _tutor_answer(self, choice: int):
-        self.tutor_answer_requested.emit(int(choice))
+        self.tutor_answer_requested.emit(int(choice), self.tutor_pane.thought_text())
+
+    def _tutor_busy(self, text: str) -> None:
+        self.tutor_state.set_loading(text)
+        self.tutor_cancel_btn.setEnabled(True)
+        self.tutor_cancel_btn.show()
 
     def _tutor_next(self):
         # Sang ý mới hoặc vào pha Luyện thì model phải viết, nên hiện trạng thái đang làm.
-        if self.tutor_pane.snapshot.get("phase") == "teach":
-            self.tutor_state.set_loading("Đang chuẩn bị bước tiếp theo...")
+        if self.tutor_pane.snapshot.get("phase") in ("teach", "probe", "practice"):
+            self._tutor_busy("Đang chuẩn bị bước tiếp theo...")
         self.tutor_next_requested.emit()
 
     def _tutor_confirm(self, selected: list):
-        self.tutor_state.set_loading(f"Đang soạn lời giảng cho {len(selected)} ý...")
+        self._tutor_busy(f"Đang soạn lời giảng cho {len(selected)} ý...")
         self.tutor_confirm_requested.emit(list(selected))
+
+    def _resume_tutor(self):
+        document_id = self._selected_document()
+        if document_id is not None:
+            self.tutor_resume_requested.emit(int(document_id))
+
+    def _cancel_tutor(self):
+        """Dừng giữa hai lần gọi model. Lần gọi đang chạy (vài giây tới vài chục giây) phải xong
+        rồi máy trạng thái mới hoàn tác, nên nút tắt đi và status báo đang hủy."""
+        self.tutor_cancel_btn.setEnabled(False)
+        self.status.setText("Đang hủy, chờ lần soạn hiện tại xong...")
+        if self.tutor_state.state == "loading":
+            self.tutor_state.loading_text.setText("Đang hủy, chờ lần soạn hiện tại xong...")
+        self.ask_worker.request_cancel()
 
     def _on_tutor_step(self, text: str):
         if self.tutor_state.state == "loading":
@@ -628,6 +665,7 @@ class MainWindow(QMainWindow):
         self.status.setText(f"{text}...")
 
     def _on_tutor(self, snap: dict):
+        self.tutor_cancel_btn.hide()
         self.tutor_btn.setEnabled(self._selected_document() is not None)
         self.tutor_btn.setText("Bắt đầu lại" if snap["phase"] not in ("idle", "done")
                                else "Bắt đầu buổi học")
@@ -636,12 +674,12 @@ class MainWindow(QMainWindow):
         self.tutor_pane.render(snap)
         self.tutor_state.show_content()
         lesson = snap.get("lesson")
-        if lesson and snap.get("feedback") is None and snap["step"] == 1:
+        if lesson and (snap.get("resumed") or (snap.get("feedback") is None and snap["step"] == 1)):
             self._show_tutor_source()
-        names = {"idle": snap.get("notice") or "Sẵn sàng.", "probe": "Trả lời vài câu đo.",
+        names = {"idle": "Sẵn sàng.", "probe": "Trả lời vài câu đo.",
                  "plan": "Duyệt lộ trình.", "teach": "Đang học.", "practice": "Đang luyện.",
                  "done": "Xong buổi học."}
-        self.status.setText(names[snap["phase"]])
+        self.status.setText(snap.get("notice") or names[snap["phase"]])
 
     def _show_tutor_source(self):
         """Đưa nguồn của lời giảng vào panel phải, tô đúng cụm căn cứ như trích dẫn hỏi đáp."""
@@ -844,6 +882,7 @@ class MainWindow(QMainWindow):
             self.quiz_state.set_error(message, retry=True)
         elif "trợ lý" in message:
             self.tutor_btn.setEnabled(True)
+            self.tutor_cancel_btn.hide()
             self.tutor_state.set_error(message, retry=True)
         elif "thẻ" in message:
             self.cards_btn.setEnabled(True)
@@ -985,12 +1024,21 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
-def _tutor_hint(session: dict | None) -> str:
+def _tutor_hint(session: dict | None, conn=None, document_id: int | None = None) -> str:
     if not session or session["phase"] in ("idle", "done"):
         return ""
     names = {"probe": "Đo", "plan": "Kế hoạch", "teach": "Dạy", "practice": "Luyện"}
-    return (f"Buổi trước dừng ở pha {names.get(session['phase'], session['phase'])}. "
-            "Mức nắm vững đã lưu; bắt đầu lại sẽ dùng các ý đã rút và đo lại từ đầu.")
+    where = f"Buổi trước dừng ở pha {names.get(session['phase'], session['phase'])}"
+    if session.get("concept_id") is not None and conn is not None:
+        for concept in tutor_store.list_concepts(conn, document_id):
+            if concept["id"] == session["concept_id"]:
+                where += f", ý \u201c{concept['name']}\u201d"
+    pending = session.get("pending")
+    if pending:
+        where += f", đang chờ câu: {pending['text'][:80]}"
+    if session.get("state"):
+        return where + ". Bấm Tiếp tục để quay lại đúng chỗ đó, hoặc Bắt đầu buổi học để làm lại từ đầu."
+    return where + ". Buổi này lưu từ bản cũ nên chưa khôi phục được; bắt đầu lại sẽ dùng các ý đã rút."
 
 
 def _scroll(widget: QWidget) -> QScrollArea:
@@ -1001,7 +1049,7 @@ def _scroll(widget: QWidget) -> QScrollArea:
     return area
 
 
-def _with_header(title: str, subtitle: QLabel, action: QPushButton, body: QWidget) -> QWidget:
+def _with_header(title: str, subtitle: QLabel, action: QWidget, body: QWidget) -> QWidget:
     view = QWidget()
     layout = QVBoxLayout(view)
     layout.setContentsMargins(SPACE.xl, SPACE.lg, SPACE.xl, SPACE.lg)

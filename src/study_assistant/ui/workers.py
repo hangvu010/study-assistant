@@ -157,9 +157,13 @@ class AskWorker(QObject):
     def tutor_start(self, document_id: int, goal: str):
         self._tutor_run(lambda tutor: tutor.start(document_id, goal))
 
+    @Slot(int, str)
+    def tutor_answer(self, choice: int, thought: str):
+        self._tutor_run(lambda tutor: tutor.answer(None if choice < 0 else choice, thought))
+
     @Slot(int)
-    def tutor_answer(self, choice: int):
-        self._tutor_run(lambda tutor: tutor.answer(None if choice < 0 else choice))
+    def tutor_resume(self, document_id: int):
+        self._tutor_run(lambda tutor: tutor.resume(document_id))
 
     @Slot()
     def tutor_next(self):

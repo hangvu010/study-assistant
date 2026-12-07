@@ -125,9 +125,12 @@ def test_unknown_button_and_card_render(qtbot):
     assert not pane.next_btn.isEnabled()           # chưa chấm thì chưa được bấm Tiếp
 
 
-def test_switching_document_resets_tutor(window, qtbot):
+def test_theme_switch_keeps_session_but_new_document_resets(window, qtbot):
     window.tutor_pane.render({"phase": "plan", "plan": []})
-    window._on_document_changed(window.documents.currentItem())
+    window.apply_theme_name("dark")                 # vẽ lại danh sách, chọn lại cùng tài liệu
+    assert window.tutor_pane.current_page == "plan"
+    other = db.add_document(window.conn, window.current_notebook(), "khác", "khác.pdf", "x", 1)
+    window._refresh_documents(select_document=other)
     assert window.tutor_pane.current_page == "start"
 
 

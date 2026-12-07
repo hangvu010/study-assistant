@@ -150,6 +150,9 @@ def test_full_session_probe_plan_teach_practice(conn):
     assert snap["phase"] == "plan"
     names = [item["name"] for item in snap["plan"]]
     assert names.index("Ngăn xếp") < names.index("Ngăn xếp lời gọi")   # tiền đề đứng trước
+    prereqs = {item["name"]: item["prereqs"] for item in snap["plan"]}
+    assert prereqs["Ngăn xếp lời gọi"] == ["Ngăn xếp"]
+    assert prereqs["Hàng đợi"] == []      # model nói có tiền đề nhưng đoạn không nhắc tới: bỏ
     assert all(item["selected"] for item in snap["plan"])           # chưa ý nào đạt 0.7
     # Kế hoạch: bỏ "Hàng đợi".
     keep = [item["id"] for item in snap["plan"] if item["name"] != "Hàng đợi"]

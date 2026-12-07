@@ -69,6 +69,13 @@ Chụp lại ảnh giao diện (cần model, chạy thật từ nạp PDF tới 
 python scripts/ui_smoke.py           # ảnh vào docs/screenshots/, số đo vào smoke-report.json
 ```
 
+Chạy thử một buổi "Học cùng trợ lý" với model thật (khoảng 8 phút trên CPU):
+
+```powershell
+python scripts/bench_tutor.py              # ghi eval/results/tutor_<tên máy>.json
+$env:QT_QPA_PLATFORM="offscreen"; python scripts/tutor_shots.py   # ảnh docs/screenshots/tutor-*.png
+```
+
 Đo số quiz, thẻ thật sinh được và thời gian (cần model; vài phút tới hơn chục phút trên CPU):
 
 ```powershell
@@ -96,6 +103,7 @@ Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) v�
 | 4 | `index/embedder.py` + `index/faiss_store.py` + `retrieval/fusion.py` | Vector, cosine, RRF |
 | 5 | `llm/prompts.py` + `llm/engine.py` + `llm/citations.py` + `retrieval/pipeline.py` | Prompt, Qwen3, trích dẫn, từ chối |
 | 6 | `ui/workers.py` + `ui/main_window.py` + `ui/pdf_pane.py` | Hai QThread, nút Hủy, bấm trích dẫn mở `QPdfView` |
+| 7 | `tutor/srs.py` + `tutor/store.py` + `tutor/prompts.py` + `tutor/machine.py` + `ui/tutor_pane.py` | SM-2, bảng ý/mức nắm vững, GBNF, máy trạng thái dạy học |
 
 ## Công nghệ
 
@@ -128,6 +136,7 @@ i5-11400H, GTX 1650 Max-Q 4 GB VRAM, RAM 8 GB, Windows 11, Python 3.12.4 (đã c
 | [docs/11-quiz-the.md](docs/11-quiz-the.md) | Quiz chấm điểm và thẻ lật, chỉ giữ mục bám chunk |
 | [docs/12-giao-dien.md](docs/12-giao-dien.md) | Bố cục, token thiết kế, icon, trạng thái trống/đang tải/lỗi, sáng/tối |
 | [docs/13-nhat-ky-su-co.md](docs/13-nhat-ky-su-co.md) | Nhật ký sự cố `crash.log`, vụ thoát im lặng của smoke test |
+| [docs/14-hoc-cung-tro-ly.md](docs/14-hoc-cung-tro-ly.md) | Chế độ Học cùng trợ lý: Đo → Kế hoạch → Dạy → Luyện, GBNF, mức nắm vững, SM-2 |
 | [docs/screenshots/](docs/screenshots/) | Ảnh chụp các luồng chính, sinh bằng `scripts/ui_smoke.py` |
 
 ## Mốc

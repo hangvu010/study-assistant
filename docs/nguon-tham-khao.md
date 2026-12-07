@@ -69,6 +69,7 @@ Kết luận: **không có bộ benchmark RAG tiếng Việt cho tài liệu mô
 | [Mintplex-Labs/anything-llm](https://github.com/Mintplex-Labs/anything-llm) | MIT | khoảng 68 nghìn | "Workspace" tách biệt tài liệu (giống notebook), quản lý model cục bộ | Viết bằng JavaScript; chỉ tham khảo |
 | [Cinnamon/kotaemon](https://github.com/Cinnamon/kotaemon) | Apache-2.0 | khoảng 26 nghìn | RAG lai (từ khoá + vector + rerank), xem trích dẫn kèm vị trí trong PDF | Python; đọc được code tham khảo |
 | [khoj-ai/khoj](https://github.com/khoj-ai/khoj) | **AGPL-3.0** | khoảng 38 nghìn | Tìm kiếm tài liệu cá nhân, chạy LLM cục bộ | Nếu sao chép code thì dự án phải theo AGPL; chỉ tham khảo ý tưởng |
+| [amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness) | **AGPL-3.0** | chưa ghi | Sư phạm cho chế độ dạy: đo trước khi dạy, lộ trình người học duyệt, giảng một bước có nguồn, kiểm tra ngay, luyện xen kẽ | Chỉ học ý tưởng; không chép code hay prompt (xem 4.2) |
 
 Quy tắc: tham khảo ý tưởng và kiến trúc, không sao chép code. Đoạn nào lấy cảm hứng trực tiếp thì ghi nguồn trong comment và trong báo cáo.
 
@@ -85,6 +86,16 @@ Không sao chép dòng code nào từ các dự án dưới đây; chỉ mượn
 | Ưu tiên chạy cục bộ, LLM offline qua llama.cpp | `llm/engine.py` | [khoj-ai/khoj](https://github.com/khoj-ai/khoj) (trợ lý tài liệu cá nhân chạy LLM cục bộ) | **AGPL-3.0**: chỉ mượn ý tưởng, tuyệt đối không chép code |
 
 Công thức RRF: Cormack, Clarke, Büttcher (2009), "Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods", SIGIR. Khuôn ChatML và khối `<think></think>` rỗng: model card [Qwen/Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B). Tiền tố `query:`/`passage:`: model card [intfloat/multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small).
+
+### 4.2. Ý tưởng dùng cho chế độ "Học cùng trợ lý" (C2, 07/12/2026)
+
+Không sao chép dòng code hay prompt nào. Prompt tự viết bằng tiếng Việt; máy trạng thái tự viết lại, gọn hơn cho model 1.7B (code quyết định, model chỉ viết chữ theo khuôn JSON).
+
+| Ý tưởng | Dùng ở đâu trong code | Lấy cảm hứng từ | License |
+|---|---|---|---|
+| Đo trước khi dạy, lộ trình cho người học duyệt, dạy từng ý có nguồn, câu kiểm tra ngay sau khi giảng, giảng lại khi sai, luyện cuối buổi | `tutor/machine.py`, `ui/tutor_pane.py` | [LearnHarness](https://github.com/amosblomqvist/learnharness) | **AGPL-3.0**: chỉ ý tưởng |
+| Lặp lại ngắt quãng SM-2 | `tutor/srs.py` | P. A. Wozniak (1990), thuật toán SuperMemo 2, mô tả công khai tại supermemo.com | Thuật toán, không phải code |
+| Đầu ra JSON ép bằng ngữ pháp GBNF | `tutor/prompts.py` | Tài liệu grammar của llama.cpp | MIT |
 
 ## 5. Tài liệu kỹ thuật đã dùng để kiểm chứng
 

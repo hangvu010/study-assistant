@@ -93,6 +93,7 @@ class MainWindow(QMainWindow):
         self._ingesting = False
         self._palette: Palette = palette("light")
         self._brief_doc: int | None = None
+        self._tutor_doc: int | None = None   # tài liệu của buổi học đang hiện ở tab trợ lý
 
         self._build_sidebar()
         self._build_views()
@@ -440,6 +441,8 @@ class MainWindow(QMainWindow):
             self.tabs.setTabIcon(index, icon(name, p.muted))
         if self.notebook_box.count():
             self._refresh_documents()  # dòng phụ của tài liệu vẽ bằng màu token
+            if self.current_view() == "tutor" and self.tutor_pane.snapshot.get("lesson"):
+                self._show_tutor_source()   # vẽ lại danh sách đã đổ nguồn chat vào panel phải
 
     # ---------- Hành động của người dùng ----------
     def current_notebook(self) -> int | None:
@@ -597,6 +600,11 @@ class MainWindow(QMainWindow):
         self.tutor_start_requested.emit(int(document_id), self.tutor_pane.goal.text().strip())
 
     def _reset_tutor(self, document_id: int) -> None:
+        # Đổi giao diện sáng/tối cũng vẽ lại danh sách tài liệu và chọn lại đúng tài liệu cũ.
+        # Khi đó không được xoá buổi học đang dở.
+        if document_id == self._tutor_doc:
+            return
+        self._tutor_doc = document_id
         self.tutor_btn.setText("Bắt đầu buổi học")
         self.tutor_pane.reset(_tutor_hint(tutor_store.load_session(self.conn, document_id)))
         self.tutor_state.show_content()

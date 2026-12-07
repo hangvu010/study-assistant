@@ -185,6 +185,10 @@ class Tutor:
                                  f"Đang rút ý chính ({len(found) + 1}/{MAX_CONCEPTS})")
             if concept is None or any(similar(concept["name"], k, 0.6) for k in known):
                 continue
+            # Tiền đề chỉ giữ khi đoạn của ý này thật sự nhắc tên ý kia. Đo 07/12 có mục tiêu:
+            # model gán ý đầu tiên làm tiền đề cho mọi ý, kể cả ý không liên quan.
+            concept["prereqs"] = [pre for pre in concept["prereqs"]
+                                  if pre.casefold() in text.casefold()]
             found.append({**concept, "chunk_id": chunk_id})
         if not found:
             return []

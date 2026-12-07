@@ -43,7 +43,7 @@ class FakeTutorLLM:
         index = next((i for i, text in enumerate(TEXTS) if text[:20] in chunk), 0)
         citation = TEXTS[index][:40]
         if kind == "concept":
-            prereq = "Ngăn xếp" if index == 2 else ""
+            prereq = "Ngăn xếp" if index in (1, 2) else ""   # đoạn 1 không nhắc ngăn xếp
             return json.dumps({"citation": citation, "name": NAMES[index],
                                "summary": TEXTS[index], "prereq": prereq}, ensure_ascii=False)
         if kind == "explain":

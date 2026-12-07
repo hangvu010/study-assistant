@@ -91,7 +91,7 @@ python scripts/ui_scale_shots.py --tag 125     # đổi 1.25 thành 1.5 và --ta
 
 App ghi nhật ký sự cố ở `data/logs/crash.log` (xem [docs/13-nhat-ky-su-co.md](docs/13-nhat-ky-su-co.md)).
 
-Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) vào `eval/results/mvp_<tên máy>.json`.
+Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) vào `eval/results/mvp_<tên máy>.json` khi đặt `SA_WRITE_RESULTS=1` (máy rảnh); chạy `pytest` thường chỉ ghi vào thư mục tạm, để không thay số đo đã công bố bằng số đo lúc máy bận.
 
 ## Đọc code theo thứ tự nào
 

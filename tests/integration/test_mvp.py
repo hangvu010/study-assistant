@@ -1,10 +1,12 @@
 """CỔNG MVP: PDF tiếng Việt -> hỏi 13 câu -> câu trả lời có trích dẫn đúng trang / từ chối đúng.
 
 Chạy:  pytest -m model tests/integration/test_mvp.py -s
-Kết quả thật (từng câu, thời gian, RAM) được ghi vào eval/results/mvp_<tên máy>.json
-để đưa vào CHANGELOG/báo cáo, không gõ số bằng tay.
+Kết quả thật (từng câu, thời gian, RAM) được ghi vào eval/results/mvp_<tên máy>.json khi đặt
+SA_WRITE_RESULTS=1 (chạy thường thì ghi vào thư mục tạm), để đưa vào CHANGELOG/báo cáo,
+không gõ số bằng tay.
 """
 import json
+import os
 import platform
 import sys
 import time
@@ -71,7 +73,12 @@ def test_mvp_gate(tmp_path):
         "peak_rss_mb": round(peak_rss_mb()),
         "rows": rows,
     }
-    out = config.PROJECT_ROOT / "eval" / "results" / f"mvp_{platform.node() or 'may'}.json"
+    # Mặc định ghi vào thư mục tạm. Chỉ khi chủ động đặt SA_WRITE_RESULTS=1 (máy rảnh, muốn cập
+    # nhật số đo chính thức) mới ghi đè eval/results: thời gian trong file phụ thuộc tải máy, và
+    # chạy pytest thường không được âm thầm thay số liệu đã công bố.
+    base = (config.PROJECT_ROOT / "eval" / "results" if os.environ.get("SA_WRITE_RESULTS") == "1"
+            else tmp_path)
+    out = base / f"mvp_{platform.node() or 'may'}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\n" + json.dumps({k: v for k, v in summary.items() if k != "rows"}, ensure_ascii=False, indent=2))

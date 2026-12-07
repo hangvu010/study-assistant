@@ -5,11 +5,41 @@ Mỗi lần gọi model chỉ làm một việc hẹp và trả đúng một đ�
 - EXPLAIN: giải thích MỘT ý từ vài đoạn đã đánh số [1]..[3], kèm cụm nguyên văn làm căn cứ.
 - Câu hỏi đo / kiểm tra / luyện dùng lại QUIZ_GBNF của quiz.
 """
+import re
+
 from study_assistant.llm.prompts import chatml
 from study_assistant.study.brief import extract_json_object
 from study_assistant.study.quiz import _COMMON, MAX_CHUNK_CHARS, grounded, placeholder
 
 _SYSTEM = "Bạn chỉ trả về một đối tượng JSON, không markdown, không giải thích."
+MIN_RUN_WORDS = 6        # ít nhất 6 từ liền nhau, bằng cửa sổ 6 từ mà bộ tô PDF dùng để tìm cụm
+_LABEL = re.compile(r"^\s*[\w\s]{0,20}:\s*")   # "Nguyên văn: ..." -> bỏ nhãn
+
+
+def salvage_citation(citation: str, chunks: list[str]) -> str | None:
+    """Model 1.7B hay bọc cụm căn cứ ("Nguyên văn: '...'") hoặc bỏ sót một chữ trong ngoặc.
+
+    Lần đo 07/12 trên vi_sample.pdf: cả 4 lời giảng bị loại vì lý do này. Ở đây bỏ nhãn và dấu
+    nháy, rồi nếu vẫn chưa khớp thì lấy đoạn DÀI NHẤT gồm ít nhất 6 từ liền nhau thật sự có trong
+    tài liệu. Kết quả luôn là chữ có nguyên văn trong đoạn, nên vẫn tô được trên PDF.
+    """
+    text = " ".join(str(citation).split())
+    for candidate in (text, _LABEL.sub("", text, count=1).strip(" '\"\u201c\u201d.")):
+        if grounded(candidate, chunks):
+            return candidate
+    words = _LABEL.sub("", text, count=1).strip(" '\"\u201c\u201d.").split()
+    best = None
+    for chunk in chunks:
+        hay = f" {' '.join(chunk.split()).casefold()} "   # khớp trọn từ, không khớp nửa chữ
+        for start in range(len(words)):
+            # Mở rộng tới khi không còn khớp; chỉ giữ cụm dài nhất.
+            end = start + MIN_RUN_WORDS
+            while end <= len(words) and f" {' '.join(words[start:end]).casefold()} " in hay:
+                end += 1
+            run = words[start:end - 1]
+            if len(run) >= MIN_RUN_WORDS and (best is None or len(run) > len(best)):
+                best = run
+    return " ".join(best) if best else None
 
 CONCEPT_GBNF = (
     r'root ::= "{" ws "\"citation\"" ws ":" ws long "," ws "\"name\"" ws ":" ws name "," ws '
@@ -32,7 +62,7 @@ def concept_prompt(chunk: str, goal: str, known: list[str]) -> str:
     user = (
         f"Đoạn tài liệu:\n{chunk[:MAX_CHUNK_CHARS]}\n\n"
         "Rút ra MỘT ý chính cần hiểu trong đoạn trên, bằng tiếng Việt. JSON gồm: "
-        "citation (cụm chép NGUYÊN VĂN từ đoạn, ít nhất 8 ký tự), name (tên ý, 2 đến 8 từ), "
+        "citation (một cụm 8 đến 20 từ chép y hệt từ đoạn, không thêm nhãn hay dấu nháy), name (tên ý, 2 đến 8 từ), "
         "summary (một câu phát biểu ý đó theo đoạn), prereq (tên một ý đã có cần hiểu trước, "
         "hoặc chuỗi rỗng)." + goal_line + known_line
     )
@@ -49,10 +79,11 @@ def parse_concept(raw: str, chunk: str) -> dict | None:
         return None
     if not isinstance(summary, str) or not summary.strip() or placeholder(summary):
         return None
-    if not isinstance(citation, str) or not grounded(citation, [chunk]):
+    citation = salvage_citation(citation, [chunk]) if isinstance(citation, str) else None
+    if citation is None:
         return None
     return {"name": " ".join(name.split()), "summary": summary.strip(),
-            "citation": " ".join(citation.split()),
+            "citation": citation,
             "prereqs": [prereq.strip()] if isinstance(prereq, str) and prereq.strip() else []}
 
 
@@ -64,7 +95,7 @@ def explain_prompt(name: str, summary: str, chunks: list[str], note: str = "") -
         f"Các đoạn tài liệu:\n{numbered}\n\n"
         f"Giảng cho người mới học ý \"{name}\" ({summary[:200]}), bằng tiếng Việt, "
         "chỉ dựa vào các đoạn trên. JSON gồm: source (số đoạn dùng nhiều nhất), "
-        "citation (cụm chép NGUYÊN VĂN từ đoạn đó, ít nhất 8 ký tự), explanation (2 đến 4 câu, "
+        "citation (một cụm 8 đến 20 từ chép y hệt từ đoạn đó, không thêm nhãn hay dấu nháy), explanation (2 đến 4 câu, "
         "một bước một ý, không thêm điều đoạn không nói), example (một ví dụ hoặc so sánh đời thường "
         "ngắn)." + extra
     )
@@ -84,11 +115,13 @@ def parse_explain(raw: str, chunks: list[str]) -> dict | None:
     if not isinstance(citation, str):
         return None
     # Căn cứ phải nằm nguyên văn trong đoạn được nêu; nếu model ghi nhầm số đoạn thì tìm đoạn đúng.
-    if not grounded(citation, [chunks[source - 1]]):
-        hits = [i for i, chunk in enumerate(chunks, start=1) if grounded(citation, [chunk])]
+    fixed = salvage_citation(citation, [chunks[source - 1]])
+    if fixed is None:
+        hits = [(i, salvage_citation(citation, [chunk])) for i, chunk in enumerate(chunks, 1)]
+        hits = [(i, c) for i, c in hits if c]
         if not hits:
             return None
-        source = hits[0]
-    return {"source": source, "citation": " ".join(citation.split()),
+        source, fixed = hits[0]
+    return {"source": source, "citation": fixed,
             "explanation": explanation.strip(),
             "example": example.strip() if isinstance(example, str) else ""}

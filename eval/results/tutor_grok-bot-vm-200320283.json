@@ -1,0 +1,55 @@
+{
+  "pdf": "vi_sample.pdf",
+  "machine": "Linux-6.18.66+-x86_64-with-glibc2.41",
+  "goal": "",
+  "concepts": [
+    "Ngăn xếp",
+    "Cấu trúc dữ liệu hàng đợi",
+    "Tìm kiếm nhị phân",
+    "Sắp xếp nổi bọt"
+  ],
+  "probe_questions": 4,
+  "plan": [
+    {
+      "name": "Ngăn xếp",
+      "level": 0.4,
+      "selected": true
+    },
+    {
+      "name": "Cấu trúc dữ liệu hàng đợi",
+      "level": 0.0,
+      "selected": true
+    },
+    {
+      "name": "Tìm kiếm nhị phân",
+      "level": 0.0,
+      "selected": true
+    },
+    {
+      "name": "Sắp xếp nổi bọt",
+      "level": 0.0,
+      "selected": true
+    }
+  ],
+  "lessons": [],
+  "check_questions": 0,
+  "practice_items": 1,
+  "final_phase": "done",
+  "model_calls": 21,
+  "seconds_total": 457.7,
+  "steps": [
+    {
+      "step": "start",
+      "phase_after": "probe",
+      "model_calls": 8,
+      "seconds": 141.4
+    },
+    {
+      "step": "confirm_plan",
+      "phase_after": "practice",
+      "model_calls": 13,
+      "seconds": 316.3
+    }
+  ],
+  "notice": "Chưa giảng được ý \"Sắp xếp nổi bọt\" có căn cứ, đã bỏ qua."
+}

@@ -265,3 +265,16 @@ def test_stop_cancels_between_calls(conn):
     snap = tutor.start(doc, "")
     assert len(llm.calls) == 2
     assert snap["phase"] in ("plan", "probe")
+
+
+def test_salvage_citation_from_real_failure():
+    # Nguyên văn đầu ra của Qwen3-1.7B ngày 07/12 (scripts/bench_tutor.py, vi_sample.pdf).
+    chunk = ("Ngăn xếp (stack) là một cấu trúc dữ liệu tuyến tính hoạt động theo nguyên tắc "
+             "vào sau ra trước (LIFO).")
+    raw = "Nguyên văn: 'Ngăn xếp là một cấu trúc dữ liệu tuyến tính hoạt động theo nguyên tắc vào sau ra trước'"
+    fixed = prompts.salvage_citation(raw, [chunk])
+    assert fixed == "là một cấu trúc dữ liệu tuyến tính hoạt động theo nguyên tắc vào sau ra trước"
+    assert prompts.salvage_citation("Trích: 'Ngăn xếp (stack) là một'", [chunk]) == \
+        "Ngăn xếp (stack) là một"
+    assert prompts.salvage_citation("hàng đợi vào trước ra trước", [chunk]) is None
+    assert prompts.salvage_citation("x: một cấu trúc dữ liệu phi tuyến", [chunk]) is None  # 5 từ

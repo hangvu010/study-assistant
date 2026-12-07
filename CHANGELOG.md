@@ -4,6 +4,27 @@
 
 ## [Chưa phát hành]
 
+### 07/12/2026: chế độ "Học cùng trợ lý" (C2)
+
+Tab thứ năm hết là placeholder. Chọn tài liệu, (tùy chọn) gõ mục tiêu, bấm Bắt đầu buổi học: **Đo** (rút tối đa 5 ý, hỏi tối đa 4 câu, có nút Không biết) → **Kế hoạch** (người học tick/bỏ tick ý, ý tiền đề đứng trước, ý đã vững từ 70% bỏ chọn sẵn) → **Dạy** (lời giảng có ví dụ và cụm căn cứ; panel nguồn tự mở đúng trang và tô cụm đó; câu kiểm tra hiểu; sai thì giảng lại một lần) → **Luyện** (câu quiz/thẻ tới hạn SM-2 và câu đã sai về ý còn yếu). Chi tiết: `docs/14-hoc-cung-tro-ly.md`.
+
+- Mã mới: `tutor/srs.py` (SM-2), `tutor/store.py` (bảng `concepts`, `concept_edges`, `mastery`, `srs_items`, `tutor_sessions`; thêm trong `_migrate`, CSDL cũ giữ nguyên), `tutor/prompts.py` (`CONCEPT_GBNF`, `EXPLAIN_GBNF`, bộ đọc có kiểm căn cứ), `tutor/machine.py` (máy trạng thái, không Qt), `ui/tutor_pane.py`, slot `tutor_*` ở `AskWorker`.
+- Code quyết định pha, ý tiếp theo, mức nắm vững, lịch ôn; model chỉ viết chữ theo khuôn JSON. Ý tưởng sư phạm học từ LearnHarness (AGPL-3.0), không chép code hay prompt.
+- Chọn SM-2 thay Leitner vì mỗi câu có hệ số dễ riêng (lý do đầy đủ ở docs/14).
+- Sửa kèm: mở trích dẫn khi file PDF gốc đã mất không còn ném lỗi trong vòng sự kiện Qt; đổi sáng/tối hoặc làm mới danh sách tài liệu không còn xoá buổi học đang dở.
+- Lỗi tìm ra khi đo thật và đã sửa: model Qwen3-1.7B viết `"citation": "Nguyên văn: '...'"` và bỏ sót chữ, nên lần đo đầu **cả 4 lời giảng bị loại** (0 lời giảng). Thêm `salvage_citation` (bỏ nhãn; hoặc lấy cụm dài nhất từ 6 từ liền nhau thật sự có trong đoạn). Model còn gán một ý làm tiền đề cho mọi ý: giờ chỉ giữ tiền đề khi đoạn của ý đó nhắc tên nó.
+
+Đo bằng model thật, CPU máy Linux (Grok Bot), `tests/fixtures/vi_sample.pdf` (4 đoạn), `python scripts/bench_tutor.py`, người học giả (Đo: đúng câu 1, sai các câu sau; Dạy: đúng hết; Luyện: Không biết). Một lần mỗi dòng, không lặp lại:
+
+| Lần | Ý rút được | Câu đo | Lời giảng có căn cứ | Câu kiểm tra | Lần gọi model | Tổng thời gian |
+|---|---:|---:|---:|---:|---:|---:|
+| Trước khi sửa căn cứ | 4 | 4 | 0 trên 4 ý (đã bỏ qua) | 0 | 21 | 457,7 s |
+| Sau khi sửa | 3 | 3 | 3 trên 3 ý | 3 | 17 | 467,9 s |
+
+Hai lần chạy rút ra số ý khác nhau (4 và 3) vì model không tất định. Bước mở đầu (rút ý và soạn câu đo) 140 đến 230 s, mỗi ý ở pha Dạy 40 đến 90 s. Chạy `scripts/tutor_shots.py` (giao diện thật, có mục tiêu) hoàn thành buổi học tới pha kết thúc: 439,8 s model, 4 lời giảng, 3 câu đo; ảnh `docs/screenshots/tutor-*.png`, số đo `tutor-report.json`. Số ở `eval/results/tutor_grok-bot-vm-200320283.json` là của lần 2. Chưa đo trên Windows/Vulkan.
+
+Test: thêm `tests/unit/test_tutor.py` (SM-2, bảng, migration, GBNF biên dịch, máy trạng thái bằng model giả, cứu căn cứ bằng chuỗi model thật đã trả) và `tests/ui/test_tutor_pane.py` (cửa sổ thật, luồng nền thật, model giả chạy trọn buổi học).
+
 ### 06/12/2026: quiz và thẻ sinh đủ số, từng đoạn, có ngữ pháp GBNF
 
 Trước đây app đưa 8 đoạn đầu cho model và xin một lúc cả bộ: xin 4 câu quiz thường chỉ giữ được 1 đến 3 câu bám tài liệu. Giờ mỗi lần gọi model chỉ xin một mục từ một đoạn, rải đều khắp tài liệu (`spread_order`). Đầu ra bị ép JSON đúng lược đồ bằng ngữ pháp GBNF (`LlamaGrammar`). Mục trùng, còn chữ mẫu, hoặc citation không nằm trong đúng đoạn thì bị bỏ. Lặp tới khi đủ N, chạm trần `3N+2` lần gọi, hoặc liên tiếp không thêm được mục mới (tài liệu cạn ý). Lần hỏi thứ hai trở đi về cùng một đoạn, prompt chỉ một câu khác trong đoạn. Quiz tự xáo thứ tự lựa chọn và bỏ nhãn "A." đầu lựa chọn.

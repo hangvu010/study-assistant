@@ -22,18 +22,19 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - C1c. Nhật ký sự cố `data/logs/crash.log`; sửa `ui_smoke.py` đóng cửa sổ khi lỗi và khởi động model đúng luồng. Smoke mới 5/5. Commit `ea84bd3`.
 - C1d. Cỡ chữ pt, font Segoe UI, HiDPI PassThrough, chụp 125%/150%; sửa màu phụ theme tối. Commit `4e6212d`.
 
+- C2. Chế độ "Học cùng trợ lý": Đo → Kế hoạch → Dạy → Luyện, GBNF, bảng ý/mức nắm vững, SM-2 nối `study_sets`, tab giao diện, test model giả (unit + UI), đo model thật (`scripts/bench_tutor.py`, `scripts/tutor_shots.py`). Bộ test đầy đủ: 151 passed (497,9 s); ruff sạch. Chi tiết `docs/14-hoc-cung-tro-ly.md`. Commit: xem `git log` nhánh `main` (HASH_C2).
+
 ## Đang làm
 
-- C2. Chế độ "Học cùng trợ lý", nhánh `wip/c2-teaching`.
-  - Xong: `tutor/` (bảng SQLite + migration, SM-2, GBNF, máy trạng thái Đo → Kế hoạch → Dạy → Luyện), slot trong `AskWorker`, tab giao diện `ui/tutor_pane.py`, test model giả (unit + UI).
-  - Còn: đo bằng model thật (`scripts/bench_tutor.py`), ảnh chụp, `docs/14-che-do-hoc-cung-tro-ly.md`, README, CHANGELOG, nguồn tham khảo, chạy cả bộ test rồi đẩy `main`.
+- Không có.
 
 ## Bước tiếp
 
-- C2. Chế độ "Học cùng trợ lý" (Probe → Plan có bản đồ cho người học duyệt → Teach từng bước có trích dẫn → Practice; JSON ràng buộc bằng GBNF; bảng khái niệm và mức nắm vững; nối quiz/thẻ và SRS). Ý tưởng: `study-assistant-notes/learnharness-teaching-ideas.md` (LearnHarness AGPL-3.0, chỉ học ý tưởng). Tab đã có sẵn, đang hiện trạng thái trống.
+- C3. Ô "nghĩ thành lời" ở pha Dạy để lời giảng lại bám chỗ hiểu lầm; nút Hủy riêng cho tab trợ lý; gắn `concept_id` cho câu quiz/thẻ để bài luyện từ quiz/thẻ cũng đổi mức nắm vững; khôi phục đúng câu đang làm khi mở lại app; đo chế độ này trên Windows/Vulkan.
 
 ## Lỗi đã biết
 
+- Chế độ Học cùng trợ lý: mỗi bước có model mất 40 đến 90 s trên CPU box (mở đầu 140 đến 230 s); đóng app giữa buổi thì lần sau bắt đầu lại từ pha Đo; model 1.7B đôi khi rút số ý khác nhau giữa hai lần chạy và gán tiền đề sai (đã lọc); chưa đo trên Windows/Vulkan. Danh sách đầy đủ ở docs/14.
 - Quiz và thẻ xin N mục lớn hơn số ý thật trong tài liệu thì có thể ít hơn N (app dừng sớm khi cạn ý, không bịa). Trên vi_sample.pdf (4 đoạn) lần đo này đủ cả N=4 và N=10.
 - Lần `ui_smoke.py` dừng im lặng (06/12, trước khi sửa script) không tái hiện được: 5 lần bản cũ và 5 lần bản mới đều mã 0. Nguyên nhân gốc vẫn chưa rõ; lần sau xem `data/logs/crash.log`.
 - Giao diện 125%/150% mới kiểm offscreen trên Linux. Font Segoe UI và tỉ lệ màn hình thật trên Windows 11 chưa xem.

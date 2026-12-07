@@ -1,0 +1,148 @@
+{
+  "pdf": "vi_sample.pdf",
+  "goal": "Hiểu ngăn xếp và hàng đợi khác nhau thế nào",
+  "steps": [
+    {
+      "step": "bắt đầu (rút ý + soạn câu đo)",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 201.4
+    },
+    {
+      "step": "trả lời câu đo 1",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.0
+    },
+    {
+      "step": "trả lời câu đo",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp",
+      "ok": true,
+      "phase": "plan",
+      "seconds": 0.0
+    },
+    {
+      "step": "duyệt lộ trình (soạn lời giảng ý 1)",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 43.6
+    },
+    {
+      "step": "trả lời câu kiểm tra",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp (ý sau hoặc giảng lại)",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 90.0
+    },
+    {
+      "step": "trả lời câu kiểm tra",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp (ý sau hoặc giảng lại)",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 55.2
+    },
+    {
+      "step": "trả lời câu kiểm tra",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp (ý sau hoặc giảng lại)",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 49.6
+    },
+    {
+      "step": "trả lời câu kiểm tra",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp (ý sau hoặc giảng lại)",
+      "ok": true,
+      "phase": "practice",
+      "seconds": 0.0
+    },
+    {
+      "step": "luyện: Không biết",
+      "ok": true,
+      "phase": "practice",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp",
+      "ok": true,
+      "phase": "practice",
+      "seconds": 0.0
+    },
+    {
+      "step": "luyện: Không biết",
+      "ok": true,
+      "phase": "practice",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp",
+      "ok": true,
+      "phase": "practice",
+      "seconds": 0.0
+    },
+    {
+      "step": "luyện: Không biết",
+      "ok": true,
+      "phase": "practice",
+      "seconds": 0.0
+    },
+    {
+      "step": "tiếp",
+      "ok": true,
+      "phase": "done",
+      "seconds": 0.0
+    }
+  ],
+  "shots": [
+    "docs/screenshots/tutor-0-bat-dau.png",
+    "docs/screenshots/tutor-1-do.png",
+    "docs/screenshots/tutor-2-do-ket-qua.png",
+    "docs/screenshots/tutor-3-ke-hoach.png",
+    "docs/screenshots/tutor-4-day.png",
+    "docs/screenshots/tutor-4-day-toi.png",
+    "docs/screenshots/tutor-5-kiem-tra.png",
+    "docs/screenshots/tutor-6-luyen.png",
+    "docs/screenshots/tutor-7-ket-thuc.png"
+  ],
+  "chunks": 4,
+  "concepts": [
+    "Ngăn xếp và hàng đợi",
+    "Ngăn xếp",
+    "Tìm kiếm nhị phân",
+    "Sắp xếp nổi bọt"
+  ],
+  "probe_questions": 3,
+  "lessons_shown": 4,
+  "final_phase": "done",
+  "seconds_with_model": 439.8
+}

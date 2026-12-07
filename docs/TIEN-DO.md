@@ -22,7 +22,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - C1c. Nhật ký sự cố `data/logs/crash.log`; sửa `ui_smoke.py` đóng cửa sổ khi lỗi và khởi động model đúng luồng. Smoke mới 5/5. Commit `ea84bd3`.
 - C1d. Cỡ chữ pt, font Segoe UI, HiDPI PassThrough, chụp 125%/150%; sửa màu phụ theme tối. Commit `4e6212d`.
 
-- C2. Chế độ "Học cùng trợ lý": Đo → Kế hoạch → Dạy → Luyện, GBNF, bảng ý/mức nắm vững, SM-2 nối `study_sets`, tab giao diện, test model giả (unit + UI), đo model thật (`scripts/bench_tutor.py`, `scripts/tutor_shots.py`). Bộ test đầy đủ: 151 passed (497,9 s); ruff sạch. Chi tiết `docs/14-hoc-cung-tro-ly.md`. Commit: xem `git log` nhánh `main` (HASH_C2).
+- C2. Chế độ "Học cùng trợ lý": Đo → Kế hoạch → Dạy → Luyện, GBNF, bảng ý/mức nắm vững, SM-2 nối `study_sets`, tab giao diện, test model giả (unit + UI), đo model thật (`scripts/bench_tutor.py`, `scripts/tutor_shots.py`). Bộ test đầy đủ: 151 passed (497,9 s); ruff sạch. Chi tiết `docs/14-hoc-cung-tro-ly.md`. Commit: xem `git log` nhánh `main` (60834ac).
 
 ## Đang làm
 

@@ -20,6 +20,7 @@ Sửa năm hạn chế còn lại của C2, cộng một mục điều tra vì s
 | C1d (CHANGELOG 06/12) | 128 passed | 123,3 s | máy tương đối rảnh |
 | C2 vừa xong (`/workspace/sa-logs/full_pytest.log`, 07/12) | 151 passed | 497,86 s | máy bận |
 | C3 giữa chừng (`full_durations.log`, 07/12) | 151 passed | 342,54 s | hai test model: `test_mvp_gate` 208,36 s và `test_llm_refuses_by_itself_when_gate_disabled` 96,52 s (cộng 304,88 s) |
+| C3 xong (`/workspace/sa-logs/c3_full_pytest.log`, 08/12 00:18 UTC+7) | 179 passed | 190,53 s | máy tương đối rảnh (load lúc bắt đầu 2,42, RAM trống 7,5 GB); hai test model: 116,79 s và 44,92 s (cộng 161,71 s) |
 
 Cùng file `eval/results/mvp_grok-bot-vm-200320283.json` (10 câu hỏi + 3 câu từ chối, cùng đề): lúc công bố (khôi phục từ bản gốc, ingest 6,12 s, tổng `wall_ms` 70 881) so với hai lần pytest lúc máy bận tự ghi đè (C2 merge: ingest 12,71 s, tổng `wall_ms` 315 821; C3 WIP `a10f129`: ingest 16,26 s, tổng `wall_ms` 189 564). Lúc điều tra, load average máy box khoảng 6–7,5 vì tiến trình Java (Besu) và `beam.smp` chiếm CPU. Đêm 07–08/12 load có lúc lên 355; lần chạy `scripts/tutor_c3_shots.py` (model thật) bị kernel giết vì hết RAM (`oom-kill` pid 499780, python, RSS 2 606 MB, lúc 00:07 08/12 UTC+7).
 
@@ -27,7 +28,7 @@ Cách xử lý trong mã: `test_mvp_gate` chỉ ghi `eval/results/mvp_<máy>.jso
 
 Ảnh phần mới (cửa sổ thật, model giả, `scripts/tutor_c3_ui_shots.py`, vì lần model thật bị OOM): `docs/screenshots/tutor-c3-1-nghi-thanh-loi.png` … `tutor-c3-6-giang-lai-nham-cho-sai.png`, số đo `tutor-c3-ui-report.json`. Trong lần đó: nút Hủy hiện lúc đang soạn; sau khi hủy khôi phục đúng trạng thái, thông báo đúng câu trên; sau khi đóng rồi mở lại, nút Tiếp tục hiện và khôi phục đúng chỗ; lời giảng lại có `retry` và `targeted`, mở đầu bằng chữ người học viết. Lần model thật chưa chạy xong trên máy rảnh.
 
-Kết quả bộ test đầy đủ và ruff: sẽ ghi sau lần chạy cuối (máy đang bận).
+`QT_QPA_PLATFORM=offscreen python -m pytest -q` (gồm test model, Linux CPU, 08/12 00:18–00:24 UTC+7, load average lúc bắt đầu 2,42, RAM trống 7,5 GB): **179 passed in 190,53 s**. Hai test model: `test_mvp_gate` 116,79 s và `test_llm_refuses_by_itself_when_gate_disabled` 44,92 s. `ruff check .` sạch. File `eval/results/mvp_grok-bot-vm-200320283.json` không bị ghi đè (ingest vẫn 6,12 s, tổng `wall_ms` 70 881).
 
 Lỗi còn: hủy không ngắt được lần gọi model đang chạy; bấm Hủy trước khi worker bắt đầu thao tác thì cờ có thể bị xoá; gắn ý cho quiz/thẻ là heuristic, có thể để trống; mỗi câu luyện mới tốn thêm một lần gọi model; ô nghĩ thành lời chỉ dùng cho một lần giảng lại; chưa đo trên Windows/Vulkan.
 

@@ -22,15 +22,17 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - C1c. Nhật ký sự cố `data/logs/crash.log`; sửa `ui_smoke.py` đóng cửa sổ khi lỗi và khởi động model đúng luồng. Smoke mới 5/5. Commit `ea84bd3`.
 - C1d. Cỡ chữ pt, font Segoe UI, HiDPI PassThrough, chụp 125%/150%; sửa màu phụ theme tối. Commit `4e6212d`.
 
-- C2. Chế độ "Học cùng trợ lý": Đo → Kế hoạch → Dạy → Luyện, GBNF, bảng ý/mức nắm vững, SM-2 nối `study_sets`, tab giao diện, test model giả (unit + UI), đo model thật (`scripts/bench_tutor.py`, `scripts/tutor_shots.py`). Bộ test đầy đủ: 151 passed (497,9 s); ruff sạch. Chi tiết `docs/14-hoc-cung-tro-ly.md`. Commit: xem `git log` nhánh `main` (60834ac).
+- C2. Chế độ "Học cùng trợ lý": Đo → Kế hoạch → Dạy → Luyện, GBNF, bảng ý/mức nắm vững, SM-2 nối `study_sets`, tab giao diện, test model giả (unit + UI), đo model thật (`scripts/bench_tutor.py`, `scripts/tutor_shots.py`). Bộ test đầy đủ lúc merge: 151 passed (497,9 s, máy bận); ruff sạch. Chi tiết `docs/14-hoc-cung-tro-ly.md`. Commit: xem `git log` nhánh `main` (60834ac).
+
+- C3. Sửa hạn chế chế độ trợ lý: nút Hủy hoàn tác và không ghi buổi đã lưu; khôi phục đúng pha/câu khi mở lại app (`state_json`); gắn `concept_id` cho quiz/thẻ (heuristic + migration); câu luyện mới cho ý yếu (GBNF, căn cứ, khử trùng, fallback có báo); ô nghĩ thành lời để giảng lại nhắm chỗ hiểu sai; điều tra bộ test chậm (nguyên nhân: test model thật bị tranh CPU, không phải mã trợ lý). Ảnh `docs/screenshots/tutor-c3-*.png` (cửa sổ thật, model giả; lần model thật bị OOM 08/12 00:07 UTC+7). Bộ test đầy đủ: 179 passed (190,53 s, máy tương đối rảnh, load lúc bắt đầu 2,42); ruff sạch. Chi tiết `docs/14-hoc-cung-tro-ly.md`. Commit: điền sau khi commit.
 
 ## Đang làm
 
-- C3. Sửa hạn chế chế độ trợ lý (nút Hủy hoàn tác, khôi phục buổi học, gắn `concept_id`, câu luyện mới, ô nghĩ thành lời, điều tra bộ test chậm). Mã và ảnh đã có trên `wip/c3-tutor-fixes`. Chờ bộ test đầy đủ + ruff trên máy đủ RAM rồi mới merge `main`. Hash điền khi merge.
+- Không có.
 
 ## Bước tiếp
 
-- Sau C3: đo chế độ trợ lý trên Windows/Vulkan của máy học. Các hạn chế còn lại xem docs/14 (hủy không ngắt lần gọi đang chạy; gắn ý heuristic; chưa đo GPU).
+- Đo chế độ trợ lý trên Windows/Vulkan của máy học. Các hạn chế còn lại xem docs/14 (hủy không ngắt lần gọi đang chạy; gắn ý heuristic; chưa đo GPU).
 
 ## Lỗi đã biết
 

@@ -24,7 +24,9 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 
 ## Đang làm
 
-- Không có.
+- C2. Chế độ "Học cùng trợ lý", nhánh `wip/c2-teaching`.
+  - Xong: `tutor/` (bảng SQLite + migration, SM-2, GBNF, máy trạng thái Đo → Kế hoạch → Dạy → Luyện), slot trong `AskWorker`, tab giao diện `ui/tutor_pane.py`, test model giả (unit + UI).
+  - Còn: đo bằng model thật (`scripts/bench_tutor.py`), ảnh chụp, `docs/14-che-do-hoc-cung-tro-ly.md`, README, CHANGELOG, nguồn tham khảo, chạy cả bộ test rồi đẩy `main`.
 
 ## Bước tiếp
 

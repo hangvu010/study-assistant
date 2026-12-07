@@ -926,6 +926,9 @@ class MainWindow(QMainWindow):
 
     def _refresh_documents(self, _index=None, select_document: int | None = None):
         keep = select_document or self._selected_document()
+        # clear() tạm bỏ chọn tài liệu và đưa mọi tab về "Chưa chọn tài liệu". Nhớ trạng thái
+        # tab trợ lý để trả lại nếu vẫn là tài liệu cũ (đổi sáng/tối, nạp xong tài liệu khác).
+        tutor_saved = (self.tutor_state.state, self.tutor_state.loading_text.text())
         self.documents.clear()
         docs = []
         if self.current_notebook() is not None:
@@ -945,6 +948,11 @@ class MainWindow(QMainWindow):
                 self.documents.setCurrentItem(item)
         self.docs_empty.setVisible(not docs)
         self.documents.setVisible(bool(docs))
+        if self._tutor_doc is not None and self._selected_document() == self._tutor_doc:
+            if tutor_saved[0] == "loading":
+                self.tutor_state.set_loading(tutor_saved[1])
+            elif tutor_saved[0] == "content":
+                self.tutor_state.show_content()
         if self.documents.currentItem() is None:
             self._on_document_changed(None)
         if self.current_notebook() is None:

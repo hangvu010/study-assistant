@@ -127,8 +127,13 @@ def test_unknown_button_and_card_render(qtbot):
 
 def test_theme_switch_keeps_session_but_new_document_resets(window, qtbot):
     window.tutor_pane.render({"phase": "plan", "plan": []})
+    window.tutor_state.show_content()
     window.apply_theme_name("dark")                 # vẽ lại danh sách, chọn lại cùng tài liệu
     assert window.tutor_pane.current_page == "plan"
+    assert window.tutor_state.state == "content"    # không bị thay bằng "Chưa chọn tài liệu"
+    window.tutor_state.set_loading("Đang soạn lời giảng")
+    window.apply_theme_name("light")
+    assert window.tutor_state.state == "loading"
     other = db.add_document(window.conn, window.current_notebook(), "khác", "khác.pdf", "x", 1)
     window._refresh_documents(select_document=other)
     assert window.tutor_pane.current_page == "start"

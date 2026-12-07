@@ -93,7 +93,7 @@ Tạo bằng `CREATE TABLE IF NOT EXISTS` trong `tutor/store.ensure_schema`, g�
 
 ## Số đo thật
 
-Xem CHANGELOG mục 07/12 và `eval/results/tutor_<tên máy>.json` (tạo bằng `python scripts/bench_tutor.py`). Ảnh: `python scripts/tutor_shots.py` (model thật, chụp từng pha vào `docs/screenshots/tutor-*.png`, thời gian vào `tutor-report.json`).
+Xem CHANGELOG mục 07/12 và `eval/results/tutor_<tên máy>.json` (tạo bằng `python scripts/bench_tutor.py`). Ảnh buổi học C2: `python scripts/tutor_shots.py` (model thật, `docs/screenshots/tutor-*.png`, `tutor-report.json`). Ảnh phần mới C3: `python scripts/tutor_c3_ui_shots.py` (cửa sổ thật, model giả; `tutor-c3-*.png`, `tutor-c3-ui-report.json`). Cùng kịch bản với model thật: `scripts/tutor_c3_shots.py` (cần máy rảnh; lần 07–08/12 bị kernel giết vì hết RAM, chưa có số đo model thật cho C3).
 
 ## Giới hạn đã biết
 

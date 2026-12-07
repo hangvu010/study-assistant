@@ -1,0 +1,101 @@
+{
+  "mode": "fake_llm",
+  "thought": "Tôi nghĩ ngăn xếp lấy phần tử vào đầu tiên ra trước, giống hàng đợi",
+  "steps": [
+    {
+      "step": "bắt đầu",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.009
+    },
+    {
+      "step": "trả lời câu đo",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.015
+    },
+    {
+      "step": "tiếp",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.003
+    },
+    {
+      "step": "trả lời câu đo",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.008
+    },
+    {
+      "step": "tiếp",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.003
+    },
+    {
+      "step": "trả lời câu đo",
+      "ok": true,
+      "phase": "probe",
+      "seconds": 0.006
+    },
+    {
+      "step": "tiếp",
+      "ok": true,
+      "phase": "plan",
+      "seconds": 0.003
+    },
+    {
+      "step": "duyệt lộ trình",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 0.003
+    },
+    {
+      "step": "trả lời sai (kèm nghĩ thành lời)",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 0.006
+    },
+    {
+      "step": "Tiếp rồi Hủy",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 2.508
+    },
+    {
+      "step": "Tiếp tục buổi học (không gọi model)",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 0.008
+    },
+    {
+      "step": "Tiếp: giảng lại nhắm vào chỗ hiểu sai",
+      "ok": true,
+      "phase": "teach",
+      "seconds": 0.004
+    }
+  ],
+  "shots": [
+    "docs/screenshots/tutor-c3-1-nghi-thanh-loi.png",
+    "docs/screenshots/tutor-c3-2-dang-soan-co-nut-huy.png",
+    "docs/screenshots/tutor-c3-3-sau-khi-huy.png",
+    "docs/screenshots/tutor-c3-4-tiep-tuc-buoi-hoc.png",
+    "docs/screenshots/tutor-c3-5-da-khoi-phuc.png",
+    "docs/screenshots/tutor-c3-6-giang-lai-nham-cho-sai.png"
+  ],
+  "lesson_1": "Ngăn xếp",
+  "cancel_button_visible_while_loading": true,
+  "cancel_seconds_after_click": 2.652,
+  "cancel_restored_exact_state": true,
+  "cancel_notice": "Đã hủy. Buổi học về đúng chỗ trước khi bấm.",
+  "resume_button_visible": true,
+  "resume_hint": "Buổi trước dừng ở pha Dạy, ý “Ngăn xếp”, đang chờ câu: Vì sao tài liệu nhấn mạnh tính chất của Ngăn xếp (lần 8)?. Bấm Tiếp tục để quay lại đúng chỗ đó, hoặc Bắt đầu buổi học để làm lại từ đầu.",
+  "resume_restored_exact_state": true,
+  "reexplanation": {
+    "retry": true,
+    "targeted": true,
+    "explanation": "Chỗ bạn hiểu chưa đúng: Tôi nghĩ ngăn xếp lấy phần tử vào đầu tiên ra trước, giống hàng đợi. Giải thích: Ngăn xếp là cấu trúc dữ liệu vào sau ra trước, thao tác chính là push và pop ở đỉnh.",
+    "citation": "Ngăn xếp là cấu trúc dữ liệu vào sau ra"
+  },
+  "seconds_total": 2.576
+}

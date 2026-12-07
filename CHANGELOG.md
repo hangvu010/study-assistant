@@ -4,6 +4,33 @@
 
 ## [Chưa phát hành]
 
+### 08/12/2026: sửa hạn chế chế độ trợ lý (C3)
+
+Sửa năm hạn chế còn lại của C2, cộng một mục điều tra vì sao bộ test đầy đủ chậm đi. Chi tiết hành vi mới ở `docs/14-hoc-cung-tro-ly.md`.
+
+1. **Nút Hủy.** Hiện cạnh nút Bắt đầu khi trợ lý đang soạn. Đặt cờ dừng của luồng nền; máy trạng thái kiểm giữa hai lần gọi model. `start`, `next`, `confirm_plan` chạy trong `_transaction`: chụp trạng thái trước, bị hủy thì hoàn tác trong bộ nhớ và **không ghi** buổi học đã lưu. Giao diện nhận lại đúng chỗ cũ, kèm "Đã hủy. Buổi học về đúng chỗ trước khi bấm."
+2. **Khôi phục buổi học.** Mỗi bước ghi `phase`, `concept_id`, `pending_json`, `state_json` vào `tutor_sessions` (thêm cột bằng `ALTER TABLE`, dòng cũ giữ nguyên). Mở lại app thì nút **Tiếp tục buổi học trước** gọi `Tutor.resume`, không gọi model. Buổi `done`, bản C2 chưa có `state_json`, hoặc ý đã xoá thì không khôi phục và nói rõ lý do.
+3. **`srs_items.concept_id`.** `store.link_concepts` chạy mỗi lần `sync_srs` (kể cả gắn bù). Ưu tiên ý của đoạn chứa `citation` (đoạn nhiều ý: trùng từ nhiều nhất, ít nhất một từ); không có thì ý trùng từ nhiều nhất toàn tài liệu, ngưỡng 30% tập từ ngắn hơn; không đạt thì để trống. CSDL cũ không có cột thì thêm cột.
+4. **Câu luyện mới cho ý yếu.** Model soạn câu mới (`QUIZ_GBNF`, kiểm căn cứ nguyên văn, khử trùng với câu đã hỏi và câu đã có trong bài). Chỉ khi soạn thất bại mới dùng lại câu cũ đã đảo lựa chọn, và giao diện báo "đã dùng lại câu cũ".
+5. **Ô nghĩ thành lời** ở pha Dạy (không bắt buộc, cắt 400 ký tự). Sai thì lần giảng lại đưa cách hiểu và lựa chọn sai vào prompt; vẫn bị loại nếu cụm căn cứ không nằm nguyên văn trong đoạn.
+6. **Vì sao bộ test chậm hơn.** Không phải do mã C2/C3 thêm việc nặng vào test thường. Test trợ lý dùng model giả, mỗi ca vài phần mười giây (ví dụ `test_tutor_tab_runs_whole_session` 0,27 s trong lần đo 07/12). Phần chậm là test model thật (`tests/integration/test_mvp.py`), phụ thuộc máy có rảnh CPU hay không:
+
+| Lần đo | Bộ test | Thời gian | Ghi chú |
+|---|---|---:|---|
+| C1d (CHANGELOG 06/12) | 128 passed | 123,3 s | máy tương đối rảnh |
+| C2 vừa xong (`/workspace/sa-logs/full_pytest.log`, 07/12) | 151 passed | 497,86 s | máy bận |
+| C3 giữa chừng (`full_durations.log`, 07/12) | 151 passed | 342,54 s | hai test model: `test_mvp_gate` 208,36 s và `test_llm_refuses_by_itself_when_gate_disabled` 96,52 s (cộng 304,88 s) |
+
+Cùng file `eval/results/mvp_grok-bot-vm-200320283.json` (10 câu hỏi + 3 câu từ chối, cùng đề): lúc công bố (khôi phục từ bản gốc, ingest 6,12 s, tổng `wall_ms` 70 881) so với hai lần pytest lúc máy bận tự ghi đè (C2 merge: ingest 12,71 s, tổng `wall_ms` 315 821; C3 WIP `a10f129`: ingest 16,26 s, tổng `wall_ms` 189 564). Lúc điều tra, load average máy box khoảng 6–7,5 vì tiến trình Java (Besu) và `beam.smp` chiếm CPU. Đêm 07–08/12 load có lúc lên 355; lần chạy `scripts/tutor_c3_shots.py` (model thật) bị kernel giết vì hết RAM (`oom-kill` pid 499780, python, RSS 2 606 MB, lúc 00:07 08/12 UTC+7).
+
+Cách xử lý trong mã: `test_mvp_gate` chỉ ghi `eval/results/mvp_<máy>.json` khi đặt `SA_WRITE_RESULTS=1`. Số đo đã công bố được khôi phục. Không thể "sửa cho nhanh" khi máy box đang bị tiến trình khác chiếm CPU.
+
+Ảnh phần mới (cửa sổ thật, model giả, `scripts/tutor_c3_ui_shots.py`, vì lần model thật bị OOM): `docs/screenshots/tutor-c3-1-nghi-thanh-loi.png` … `tutor-c3-6-giang-lai-nham-cho-sai.png`, số đo `tutor-c3-ui-report.json`. Trong lần đó: nút Hủy hiện lúc đang soạn; sau khi hủy khôi phục đúng trạng thái, thông báo đúng câu trên; sau khi đóng rồi mở lại, nút Tiếp tục hiện và khôi phục đúng chỗ; lời giảng lại có `retry` và `targeted`, mở đầu bằng chữ người học viết. Lần model thật chưa chạy xong trên máy rảnh.
+
+Kết quả bộ test đầy đủ và ruff: sẽ ghi sau lần chạy cuối (máy đang bận).
+
+Lỗi còn: hủy không ngắt được lần gọi model đang chạy; bấm Hủy trước khi worker bắt đầu thao tác thì cờ có thể bị xoá; gắn ý cho quiz/thẻ là heuristic, có thể để trống; mỗi câu luyện mới tốn thêm một lần gọi model; ô nghĩ thành lời chỉ dùng cho một lần giảng lại; chưa đo trên Windows/Vulkan.
+
 ### 07/12/2026: chế độ "Học cùng trợ lý" (C2)
 
 Tab thứ năm hết là placeholder. Chọn tài liệu, (tùy chọn) gõ mục tiêu, bấm Bắt đầu buổi học: **Đo** (rút tối đa 5 ý, hỏi tối đa 4 câu, có nút Không biết) → **Kế hoạch** (người học tick/bỏ tick ý, ý tiền đề đứng trước, ý đã vững từ 70% bỏ chọn sẵn) → **Dạy** (lời giảng có ví dụ và cụm căn cứ; panel nguồn tự mở đúng trang và tô cụm đó; câu kiểm tra hiểu; sai thì giảng lại một lần) → **Luyện** (câu quiz/thẻ tới hạn SM-2 và câu đã sai về ý còn yếu). Chi tiết: `docs/14-hoc-cung-tro-ly.md`.

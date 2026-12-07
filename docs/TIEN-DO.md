@@ -26,15 +26,16 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 
 ## Đang làm
 
-- Không có.
+- C3. Sửa hạn chế chế độ trợ lý (nút Hủy hoàn tác, khôi phục buổi học, gắn `concept_id`, câu luyện mới, ô nghĩ thành lời, điều tra bộ test chậm). Mã và ảnh đã có trên `wip/c3-tutor-fixes`. Chờ bộ test đầy đủ + ruff trên máy đủ RAM rồi mới merge `main`. Hash điền khi merge.
 
 ## Bước tiếp
 
-- C3. Ô "nghĩ thành lời" ở pha Dạy để lời giảng lại bám chỗ hiểu lầm; nút Hủy riêng cho tab trợ lý; gắn `concept_id` cho câu quiz/thẻ để bài luyện từ quiz/thẻ cũng đổi mức nắm vững; khôi phục đúng câu đang làm khi mở lại app; đo chế độ này trên Windows/Vulkan.
+- Sau C3: đo chế độ trợ lý trên Windows/Vulkan của máy học. Các hạn chế còn lại xem docs/14 (hủy không ngắt lần gọi đang chạy; gắn ý heuristic; chưa đo GPU).
 
 ## Lỗi đã biết
 
-- Chế độ Học cùng trợ lý: mỗi bước có model mất 40 đến 90 s trên CPU box (mở đầu 140 đến 230 s); đóng app giữa buổi thì lần sau bắt đầu lại từ pha Đo; model 1.7B đôi khi rút số ý khác nhau giữa hai lần chạy và gán tiền đề sai (đã lọc); chưa đo trên Windows/Vulkan. Danh sách đầy đủ ở docs/14.
+- Chế độ Học cùng trợ lý (sau C3): mỗi bước có model mất 40 đến 90 s trên CPU box (mở đầu 140 đến 230 s); hủy không ngắt được lần gọi model đang chạy, và bấm Hủy trước khi worker bắt đầu thì cờ có thể bị mất; gắn `concept_id` cho quiz/thẻ là heuristic, có thể để trống; mỗi câu luyện mới tốn thêm một lần gọi model; ô nghĩ thành lời chỉ dùng cho một lần giảng lại; khôi phục chỉ cho buổi chưa xong; model 1.7B đôi khi rút số ý khác nhau giữa hai lần chạy và gán tiền đề sai (đã lọc); chưa đo trên Windows/Vulkan. Danh sách đầy đủ ở docs/14.
+- Bộ test đầy đủ chậm đi chủ yếu vì test model thật bị tranh CPU trên máy box dùng chung (123,3 s / 128 test lúc C1d; 497,86 s / 151 test lúc C2 vừa xong). Không phải do test trợ lý (model giả). Pytest thường không còn ghi đè `eval/results` trừ khi `SA_WRITE_RESULTS=1`.
 - Quiz và thẻ xin N mục lớn hơn số ý thật trong tài liệu thì có thể ít hơn N (app dừng sớm khi cạn ý, không bịa). Trên vi_sample.pdf (4 đoạn) lần đo này đủ cả N=4 và N=10.
 - Lần `ui_smoke.py` dừng im lặng (06/12, trước khi sửa script) không tái hiện được: 5 lần bản cũ và 5 lần bản mới đều mã 0. Nguyên nhân gốc vẫn chưa rõ; lần sau xem `data/logs/crash.log`.
 - Giao diện 125%/150% mới kiểm offscreen trên Linux. Font Segoe UI và tỉ lệ màn hình thật trên Windows 11 chưa xem.

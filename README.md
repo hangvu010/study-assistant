@@ -74,6 +74,8 @@ Chạy thử một buổi "Học cùng trợ lý" với model thật (khoảng 8
 ```powershell
 python scripts/bench_tutor.py              # ghi eval/results/tutor_<tên máy>.json
 $env:QT_QPA_PLATFORM="offscreen"; python scripts/tutor_shots.py   # ảnh docs/screenshots/tutor-*.png
+$env:QT_QPA_PLATFORM="offscreen"; python scripts/tutor_c3_ui_shots.py  # ảnh phần mới C3, model giả
+$env:QT_QPA_PLATFORM="offscreen"; python scripts/tutor_c3_shots.py     # cùng kịch bản, model thật (máy rảnh)
 ```
 
 Đo số quiz, thẻ thật sinh được và thời gian (cần model; vài phút tới hơn chục phút trên CPU):

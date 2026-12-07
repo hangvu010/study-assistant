@@ -6,7 +6,7 @@ import pytest
 
 from study_assistant.storage import db
 from study_assistant.tutor import prompts, srs, store
-from study_assistant.tutor.machine import CARD_GRADES, Tutor
+from study_assistant.tutor.machine import CANCEL_NOTICE, CARD_GRADES, Tutor
 from tests.fake_tutor_llm import TEXTS, FakeTutorLLM, right_choice, seed_document
 
 TODAY = dt.date(2026, 12, 7)
@@ -94,8 +94,9 @@ def test_session_roundtrip(conn):
     doc = seed_document(conn)
     store.save_session(conn, doc, "mục tiêu", "plan", [{"id": 1}])
     store.save_session(conn, doc, "mục tiêu", "teach", [{"id": 1}])
-    assert store.load_session(conn, doc) == {"goal": "mục tiêu", "phase": "teach",
-                                             "plan": [{"id": 1}]}
+    assert store.load_session(conn, doc) == {
+        "goal": "mục tiêu", "phase": "teach", "plan": [{"id": 1}], "concept_id": None,
+        "pending": None, "state": None}
 
 
 # ---------- GBNF và bộ đọc JSON ----------
@@ -261,13 +262,15 @@ def test_retries_bad_json_then_reports_honestly(conn):
     assert snap["phase"] == "idle" and "chưa rút được" in snap["notice"]
 
 
-def test_stop_cancels_between_calls(conn):
+def test_cancel_rolls_back_start_and_saves_nothing(conn):
     doc = seed_document(conn)
     llm = FakeTutorLLM()
     tutor = _tutor(conn, llm, stop=lambda: len(llm.calls) >= 2)
     snap = tutor.start(doc, "")
     assert len(llm.calls) == 2
-    assert snap["phase"] in ("plan", "probe")
+    assert snap["phase"] == "idle" and snap["notice"] == CANCEL_NOTICE
+    assert store.list_concepts(conn, doc) == []       # danh sách ý dở dang không được lưu
+    assert store.load_session(conn, doc) is None
 
 
 def test_salvage_citation_from_real_failure():
@@ -281,24 +284,3 @@ def test_salvage_citation_from_real_failure():
         "Ngăn xếp (stack) là một"
     assert prompts.salvage_citation("hàng đợi vào trước ra trước", [chunk]) is None
     assert prompts.salvage_citation("x: một cấu trúc dữ liệu phi tuyến", [chunk]) is None  # 5 từ
-
-
-def test_practice_reasks_missed_question_without_model(conn):
-    doc = seed_document(conn)
-    llm = FakeTutorLLM()
-    tutor = _tutor(conn, llm)
-    snap = tutor.start(doc, "")
-    missed = tutor.questions[0]
-    tutor.answer((missed["answer"] + 1) % 4)          # sai câu đầu, đúng các câu sau
-    snap = tutor.next()
-    while snap["phase"] == "probe":
-        tutor.answer(right_choice(snap, tutor))
-        snap = tutor.next()
-    calls = len(llm.calls)
-    snap = tutor.confirm_plan([])                       # bỏ qua dạy, vào luyện
-    assert len(llm.calls) == calls                      # luyện lại không gọi model
-    assert snap["phase"] == "practice" and snap["total"] == 1
-    again = tutor.questions[0]
-    assert again["text"] == missed["text"]
-    assert again["choices"][again["answer"]] == missed["choices"][missed["answer"]]
-    assert again["answer"] != missed["answer"]

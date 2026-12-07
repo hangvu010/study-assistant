@@ -8,7 +8,9 @@ Model chỉ được gọi qua complete(prompt, grammar) để viết chữ theo
 
 Không có Qt ở đây: lớp này chạy trong luồng nền (TutorWorker) hoặc trực tiếp trong test.
 """
+import copy
 import datetime as dt
+import functools
 import random
 from collections.abc import Callable
 
@@ -18,6 +20,7 @@ from study_assistant.study.quiz import (
     QUIZ_GBNF,
     _quiz_item,
     _quiz_prompt,
+    sentences_of,
     shuffle_choices,
     similar,
     spread_order,
@@ -31,8 +34,30 @@ PRACTICE_MAX = 6         # số bài luyện tối đa
 TRIES = 2                # số lần gọi lại khi model ra JSON không hợp lệ
 CARD_GRADES = ("Nhớ rõ", "Nhớ nhưng phải nghĩ lâu", "Không nhớ")
 
+# Các trường làm nên trạng thái một buổi học. Dùng cho hoàn tác khi hủy và khôi phục khi mở lại app.
+STATE_FIELDS = ("document_id", "goal", "phase", "plan", "queue", "index", "questions", "lesson",
+                "feedback", "retried", "weak", "asked", "notice", "thought")
+CANCEL_NOTICE = "Đã hủy. Buổi học về đúng chỗ trước khi bấm."
+
 Complete = Callable[..., str]
 Retrieve = Callable[[int, str], list[int]]   # (document_id, truy vấn) -> chunk_id theo độ liên quan
+
+
+def _transaction(method):
+    """Thao tác dài gọi model (start, next, confirm_plan). Hủy giữa chừng thì hoàn tác mọi thay đổi
+    trong bộ nhớ và KHÔNG ghi gì xuống buổi học đã lưu; xong bình thường thì lưu lại."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        before = self._state()
+        self.notice = ""
+        result = method(self, *args, **kwargs)
+        if self.stop():
+            self._restore(before)
+            self.notice = CANCEL_NOTICE
+            return self.snapshot()
+        self._save()
+        return result
+    return wrapper
 
 
 class Tutor:
@@ -65,6 +90,14 @@ class Tutor:
         self.weak: list[int] = []
         self.asked: dict[int, list[dict]] = {}  # câu đã hỏi theo ý, để luyện lại không cần model
         self.notice = ""
+        self.thought = ""                  # chữ người học "nghĩ thành lời" ở câu kiểm tra vừa rồi
+
+    def _state(self) -> dict:
+        return copy.deepcopy({name: getattr(self, name) for name in STATE_FIELDS})
+
+    def _restore(self, state: dict) -> None:
+        for name, value in state.items():
+            setattr(self, name, value)
 
     def snapshot(self) -> dict:
         question = None
@@ -96,8 +129,46 @@ class Tutor:
                  "mastered": levels.get(c["id"], 0.0) >= store.MASTERED} for c in self.concepts]
 
     def _save(self) -> None:
-        if self.document_id is not None:
-            store.save_session(self.conn, self.document_id, self.goal, self.phase, self.plan)
+        """Ghi buổi học: pha, ý đang dạy, câu đang chờ và toàn bộ trạng thái để khôi phục."""
+        if self.document_id is None:
+            return
+        state = {name: getattr(self, name) for name in STATE_FIELDS if name != "notice"}
+        state["retried"] = sorted(self.retried)
+        state["asked"] = {str(cid): items for cid, items in self.asked.items()}
+        pending = None
+        if self.phase in ("probe", "teach", "practice") and self.index < len(self.questions):
+            pending = self.questions[self.index]
+        concept = self.queue[0] if self.phase == "teach" and self.queue else None
+        store.save_session(self.conn, self.document_id, self.goal, self.phase, self.plan,
+                           concept, pending, state)
+
+    def resume(self, document_id: int) -> dict:
+        """Khôi phục đúng buổi học đã lưu (pha, ý, câu đang chờ). Không gọi model."""
+        saved = store.load_session(self.conn, document_id)
+        state = saved and saved.get("state")
+        if not state or state.get("phase") not in ("probe", "plan", "teach", "practice"):
+            self._reset(document_id, "")
+            self.notice = "Không có buổi học nào để tiếp tục. Hãy bắt đầu buổi mới."
+            return self.snapshot()
+        concepts = store.list_concepts(self.conn, document_id)
+        known = {c["id"] for c in concepts}
+        used = set(state.get("queue", [])) | {item["id"] for item in state.get("plan", [])}
+        used |= {q["concept_id"] for q in state.get("questions", [])
+                 if q.get("concept_id") is not None}
+        if not concepts or not used <= known:
+            self._reset(document_id, "")
+            self.notice = "Buổi học cũ không còn khớp với tài liệu. Hãy bắt đầu buổi mới."
+            return self.snapshot()
+        self._reset(document_id, state.get("goal", ""))
+        self.concepts = concepts
+        for name in STATE_FIELDS:
+            if name in state and name not in ("document_id", "notice"):
+                setattr(self, name, state[name])
+        self.retried = set(self.retried)
+        self.asked = {int(cid): items for cid, items in self.asked.items()}
+        snap = self.snapshot()
+        snap["resumed"] = True
+        return snap
 
     # ---------- gọi model ----------
 
@@ -141,6 +212,7 @@ class Tutor:
 
     # ---------- Đo ----------
 
+    @_transaction
     def start(self, document_id: int, goal: str = "") -> dict:
         self._reset(document_id, goal.strip())
         chunks = self._ranked_chunks(self.goal)
@@ -166,7 +238,6 @@ class Tutor:
         self.phase = "probe" if self.questions else "plan"
         if self.phase == "plan":
             self._build_plan()
-        self._save()
         return self.snapshot()
 
     def _extract(self, chunks: list[tuple[int, str]]) -> list[dict]:
@@ -190,7 +261,7 @@ class Tutor:
             concept["prereqs"] = [pre for pre in concept["prereqs"]
                                   if pre.casefold() in text.casefold()]
             found.append({**concept, "chunk_id": chunk_id})
-        if not found:
+        if not found or self.stop():      # hủy giữa chừng: không lưu danh sách ý dở dang
             return []
         store.save_concepts(self.conn, self.document_id, found)
         return store.list_concepts(self.conn, self.document_id)
@@ -209,8 +280,9 @@ class Tutor:
 
     # ---------- Trả lời (dùng chung cho Đo, Dạy, Luyện) ----------
 
-    def answer(self, choice: int | None) -> dict:
-        """choice: chỉ số lựa chọn; None nghĩa là "Không biết". Với thẻ: chỉ số trong CARD_GRADES."""
+    def answer(self, choice: int | None, thought: str = "") -> dict:
+        """choice: chỉ số lựa chọn; None nghĩa là "Không biết". Với thẻ: chỉ số trong CARD_GRADES.
+        thought: chữ người học "nghĩ thành lời" ở pha Dạy; chỉ dùng nếu phải giảng lại."""
         if self.feedback is not None or self.index >= len(self.questions):
             return self.snapshot()
         q = self.questions[self.index]
@@ -237,26 +309,34 @@ class Tutor:
             self.asked.setdefault(q["concept_id"], []).append(q)
         if not correct and q.get("concept_id") is not None and q["concept_id"] not in self.weak:
             self.weak.append(q["concept_id"])
+        self.thought = prompts.clean_thought(thought) if self.phase == "teach" else ""
         self.feedback = {"correct": correct, "answer": q.get("answer"), "chosen": choice,
                          "text": text, "citation": q.get("citation", ""), "level": level}
+        self._save()
         return self.snapshot()
 
+    @_transaction
     def next(self) -> dict:
         """Người học bấm Tiếp sau khi xem kết quả."""
         if self.feedback is None and self.phase in ("probe", "teach", "practice") \
                 and self.index < len(self.questions):
             return self.snapshot()      # phải trả lời trước
         last_ok = bool(self.feedback and self.feedback["correct"])
+        chosen = ""
+        if self.feedback and not last_ok and self.feedback.get("chosen") is not None \
+                and self.index < len(self.questions):
+            choices = self.questions[self.index]["choices"]
+            if 0 <= self.feedback["chosen"] < len(choices):
+                chosen = choices[self.feedback["chosen"]]
         self.feedback = None
         self.index += 1
         if self.phase == "probe" and self.index >= len(self.questions):
             self._build_plan()
             self.phase = "plan"
         elif self.phase == "teach":
-            self._advance_teach(last_ok)
+            self._advance_teach(last_ok, chosen)
         elif self.phase == "practice" and self.index >= len(self.questions):
             self.phase = "done"
-        self._save()
         return self.snapshot()
 
     # ---------- Kế hoạch ----------
@@ -284,6 +364,7 @@ class Tutor:
                               "prereqs": [self._name(s) for s in before[cid]]})
         self.questions, self.index = [], 0
 
+    @_transaction
     def confirm_plan(self, selected_ids: list[int] | None = None) -> dict:
         if self.phase != "plan":
             return self.snapshot()
@@ -295,22 +376,21 @@ class Tutor:
         self.phase = "teach"
         self.questions, self.index = [], 0
         self._teach_next()
-        self._save()
         return self.snapshot()
 
     # ---------- Dạy ----------
 
-    def _teach_next(self, note: str = "") -> None:
+    def _teach_next(self) -> None:
         while self.queue and not self.stop():
             cid = self.queue[0]
-            if self._prepare_lesson(cid, note):
+            if self._prepare_lesson(cid):
                 return
             self.queue.pop(0)                 # không giảng được có căn cứ: bỏ qua, nói rõ
             self.notice = f"Chưa giảng được ý \"{self._name(cid)}\" có căn cứ, đã bỏ qua."
-            note = ""
         self._start_practice()
 
-    def _prepare_lesson(self, cid: int, note: str = "") -> bool:
+    def _prepare_lesson(self, cid: int, previous: str = "", thought: str = "",
+                        chosen: str = "") -> bool:
         concept = self._concept(cid)
         ranked = self._ranked_chunks(f"{concept['name']}. {concept['summary']}")
         own = [c for c in ranked if c[0] == concept["chunk_id"]]
@@ -318,7 +398,8 @@ class Tutor:
         if not picked:
             return False
         texts = [text for _, text in picked]
-        lesson = self._call(prompts.explain_prompt(concept["name"], concept["summary"], texts, note),
+        lesson = self._call(prompts.explain_prompt(concept["name"], concept["summary"], texts,
+                                                   previous, thought, chosen),
                             prompts.EXPLAIN_GBNF, lambda raw: prompts.parse_explain(raw, texts),
                             f"Đang soạn lời giảng: {concept['name']}")
         if lesson is None:
@@ -330,16 +411,18 @@ class Tutor:
         self.lesson = {"concept_id": cid, "name": concept["name"], "explanation":
                        lesson["explanation"], "example": lesson["example"],
                        "citation": lesson["citation"], "chunk_ids": [source_id],
-                       "retry": bool(note)}
+                       "retry": bool(previous), "targeted": bool(thought or chosen)}
         self.questions = [self._quiz_entry(check, cid)] if check else []
         self.index = 0
         return True
 
-    def _advance_teach(self, last_ok: bool) -> None:
+    def _advance_teach(self, last_ok: bool, chosen: str = "") -> None:
         cid = self.queue[0] if self.queue else None
+        thought, self.thought = self.thought, ""
         if cid is not None and not last_ok and cid not in self.retried:
-            self.retried.add(cid)            # sai lần đầu: giảng lại một lần, theo cách khác
-            if self._prepare_lesson(cid, note=self.lesson["explanation"] if self.lesson else ""):
+            self.retried.add(cid)            # sai lần đầu: giảng lại một lần, nhắm vào chỗ hiểu sai
+            previous = self.lesson["explanation"] if self.lesson else ""
+            if self._prepare_lesson(cid, previous, thought, chosen):
                 return
         if self.queue:
             self.queue.pop(0)
@@ -364,21 +447,34 @@ class Tutor:
                          "concept_id": due["concept_id"], "srs_id": due["srs_id"]}
             entry["review"] = due["review"]
             items.append(entry)
-        # Ý còn yếu: hỏi lại câu gần nhất đã sai về ý đó, đảo vị trí lựa chọn (không tốn lần
-        # gọi model). Chưa từng có câu nào về ý đó thì mới nhờ model soạn câu mới.
+        # Ý còn yếu: nhờ model soạn câu MỚI (cùng khuôn GBNF, cùng kiểm cụm căn cứ nguyên văn,
+        # cùng bộ lọc trùng với các câu đã hỏi). Chỉ khi model không soạn được mới dùng lại câu
+        # cũ đã sai, đảo vị trí lựa chọn.
         rng = random.Random(len(self.weak))
         texts = dict(self._chunks())
+        reused = 0
         for cid in self.weak:
             if len(items) >= PRACTICE_MAX:
                 break
-            if self.asked.get(cid):
-                items.append(rotate_choices(self.asked[cid][-1]))
-                continue
             concept = self._concept(cid)
             chunk = texts.get(concept["chunk_id"]) if concept else None
-            item = self._question(chunk, concept["citation"], []) if chunk else None
+            previous = [q["text"] for q in self.asked.get(cid, [])]
+            item = None
+            if chunk:
+                sentences = sentences_of(chunk)
+                focus = sentences[len(previous) % len(sentences)] if sentences \
+                    else concept["citation"]
+                item = self._question(chunk, focus, previous + [e["text"] for e in items])
             if item is not None:
-                items.append(self._quiz_entry(item, cid))
+                entry = self._quiz_entry(item, cid)
+                entry["fresh"] = True
+                items.append(entry)
+            elif self.asked.get(cid):
+                items.append({**rotate_choices(self.asked[cid][-1]), "fresh": False})
+                reused += 1
+        if reused:
+            self.notice = (f"Model chưa soạn được câu mới cho {reused} ý, đã dùng lại câu cũ "
+                           "với lựa chọn đảo vị trí.")
         rng.shuffle(items)
         self.questions, self.index = items, 0
         if not items:

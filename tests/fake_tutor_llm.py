@@ -26,8 +26,12 @@ def _chunk_of(prompt: str) -> str:
 
 
 class FakeTutorLLM:
-    def __init__(self, bad_first: int = 0):
+    def __init__(self, bad_first: int = 0, quiz_fail_after: int | None = None,
+                 on_call=None):
         self.calls: list[str] = []      # tên ngữ pháp theo từng lần gọi
+        self.prompts: list[str] = []    # nguyên văn prompt theo từng lần gọi
+        self.quiz_fail_after = quiz_fail_after   # sau chừng này câu quiz thì trả rác
+        self.on_call = on_call          # móc để test bấm Hủy giữa các lần gọi
         self.bad_first = bad_first      # số lần đầu trả rác, để thử nhánh gọi lại
         self.counter = 0
 
@@ -35,6 +39,12 @@ class FakeTutorLLM:
         kind = {prompts.CONCEPT_GBNF: "concept", prompts.EXPLAIN_GBNF: "explain",
                 QUIZ_GBNF: "quiz"}.get(grammar, "other")
         self.calls.append(kind)
+        self.prompts.append(prompt)
+        if self.on_call is not None:
+            self.on_call(len(self.calls), kind)
+        if kind == "quiz" and self.quiz_fail_after is not None \
+                and self.calls.count("quiz") > self.quiz_fail_after:
+            return "không phải JSON"
         if self.bad_first > 0:
             self.bad_first -= 1
             return "không phải JSON"
@@ -47,8 +57,10 @@ class FakeTutorLLM:
             return json.dumps({"citation": citation, "name": NAMES[index],
                                "summary": TEXTS[index], "prereq": prereq}, ensure_ascii=False)
         if kind == "explain":
+            heard = re.search(r"cách hiểu của họ: \u201c(.*?)\u201d", prompt)
+            lead = f"Chỗ bạn hiểu chưa đúng: {heard.group(1)}. " if heard else ""
             return json.dumps({"source": 1, "citation": citation,
-                               "explanation": f"Giải thích: {TEXTS[index]}",
+                               "explanation": f"{lead}Giải thích: {TEXTS[index]}",
                                "example": "Giống chồng đĩa: đặt lên trên, lấy từ trên."},
                               ensure_ascii=False)
         return json.dumps({"citation": citation,

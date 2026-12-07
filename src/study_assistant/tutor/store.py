@@ -52,12 +52,29 @@ CREATE TABLE IF NOT EXISTS tutor_sessions (
 );
 """
 
+MIN_OVERLAP = 0.3   # tỉ lệ từ chung tối thiểu khi gắn câu vào ý mà không dựa vào đoạn
 ALPHA = 0.4   # mỗi câu trả lời kéo mức nắm vững 40% về phía kết quả (1 = đúng, 0 = sai)
 MASTERED = 0.7
 
 
+# Cột thêm sau C2 (C3, 07/12): đủ để khôi phục đúng buổi học khi mở lại app.
+SESSION_COLUMNS = {
+    "concept_id": "INTEGER",                       # ý đang dạy (rỗng ngoài pha Dạy)
+    "pending_json": "TEXT NOT NULL DEFAULT ''",    # câu đang chờ trả lời
+    "state_json": "TEXT NOT NULL DEFAULT ''",      # toàn bộ trạng thái máy, để khôi phục
+}
+
+
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    have = {row[1] for row in conn.execute("PRAGMA table_info(tutor_sessions)")}
+    for name, ddl in SESSION_COLUMNS.items():
+        if name not in have:
+            conn.execute(f"ALTER TABLE tutor_sessions ADD COLUMN {name} {ddl}")
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(srs_items)")}
+    if "concept_id" not in cols:                   # CSDL tạo trước khi cột này có
+        conn.execute("ALTER TABLE srs_items ADD COLUMN concept_id INTEGER"
+                     " REFERENCES concepts(id) ON DELETE SET NULL")
 
 
 def save_concepts(conn, document_id: int, concepts: list[dict]) -> list[int]:
@@ -114,22 +131,49 @@ def record_answer(conn, concept_id: int, correct: bool) -> float:
     return level
 
 
-def save_session(conn, document_id: int, goal: str, phase: str, plan: list[dict]) -> None:
+def _dump(value) -> str:
+    def default(obj):
+        if isinstance(obj, Review):
+            return {"__review__": [obj.ease, obj.interval, obj.reps]}
+        if isinstance(obj, set):
+            return sorted(obj)
+        raise TypeError(type(obj).__name__)
+    return json.dumps(value, ensure_ascii=False, default=default)
+
+
+def _load(text: str):
+    def hook(obj):
+        if "__review__" in obj:
+            return Review(*obj["__review__"])
+        return obj
+    return json.loads(text, object_hook=hook)
+
+
+def save_session(conn, document_id: int, goal: str, phase: str, plan: list[dict],
+                 concept_id: int | None = None, pending: dict | None = None,
+                 state: dict | None = None) -> None:
     conn.execute(
-        "INSERT INTO tutor_sessions(document_id, goal, phase, plan_json) VALUES (?, ?, ?, ?)"
+        "INSERT INTO tutor_sessions(document_id, goal, phase, plan_json, concept_id,"
+        " pending_json, state_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(document_id) DO UPDATE SET goal = excluded.goal, phase = excluded.phase,"
-        " plan_json = excluded.plan_json, updated_at = datetime('now')",
-        (document_id, goal, phase, json.dumps(plan, ensure_ascii=False)),
+        " plan_json = excluded.plan_json, concept_id = excluded.concept_id,"
+        " pending_json = excluded.pending_json, state_json = excluded.state_json,"
+        " updated_at = datetime('now')",
+        (document_id, goal, phase, json.dumps(plan, ensure_ascii=False), concept_id,
+         _dump(pending) if pending else "", _dump(state) if state else ""),
     )
     conn.commit()
 
 
 def load_session(conn, document_id: int) -> dict | None:
-    row = conn.execute("SELECT goal, phase, plan_json FROM tutor_sessions WHERE document_id = ?",
-                       (document_id,)).fetchone()
+    row = conn.execute(
+        "SELECT goal, phase, plan_json, concept_id, pending_json, state_json"
+        " FROM tutor_sessions WHERE document_id = ?", (document_id,)).fetchone()
     if row is None:
         return None
-    return {"goal": row[0], "phase": row[1], "plan": json.loads(row[2])}
+    return {"goal": row[0], "phase": row[1], "plan": json.loads(row[2]), "concept_id": row[3],
+            "pending": _load(row[4]) if row[4] else None,
+            "state": _load(row[5]) if row[5] else None}
 
 
 # ---------- Lịch ôn SM-2 gắn với study_sets ----------
@@ -149,7 +193,64 @@ def sync_srs(conn, document_id: int, today: dt.date) -> int:
                 (row[0], index, today.isoformat()))
             added += cur.rowcount
     conn.commit()
+    link_concepts(conn, document_id)
     return added
+
+
+def _words(text: str) -> set[str]:
+    return set("".join(ch if ch.isalnum() else " " for ch in str(text).casefold()).split())
+
+
+def _overlap(words: set[str], concept) -> float:
+    cw = _words(f"{concept['name']} {concept['summary']}")
+    return len(words & cw) / min(len(words), len(cw)) if words and cw else 0.0
+
+
+def link_concepts(conn, document_id: int) -> int:
+    """Gắn concept_id cho câu quiz / thẻ chưa có ý. Trả số dòng vừa gắn được.
+
+    Cách gắn: câu có citation nằm trong đoạn nào thì lấy ý của đoạn đó (đoạn có nhiều ý thì chọn
+    ý chung nhiều từ nhất với câu, và phải chung ít nhất một từ). Không ý nào thuộc đoạn đó thì
+    chọn ý chung từ nhiều nhất trên cả tài liệu, nhưng phải chung ít nhất MIN_OVERLAP của tập từ
+    ngắn hơn. Không đạt thì để trống: không đoán bừa để khỏi làm sai mức nắm vững.
+    """
+    concepts = conn.execute(
+        "SELECT id, name, summary, chunk_id FROM concepts WHERE document_id = ?",
+        (document_id,)).fetchall()
+    if not concepts:
+        return 0
+    chunks = conn.execute("SELECT id, text FROM chunks WHERE document_id = ?",
+                          (document_id,)).fetchall()
+    rows = conn.execute(
+        "SELECT s.id, s.item_index, t.kind, t.payload_json FROM srs_items s"
+        " JOIN study_sets t ON t.id = s.study_set_id"
+        " WHERE t.document_id = ? AND s.concept_id IS NULL", (document_id,)).fetchall()
+    linked = 0
+    for row in rows:
+        payload = json.loads(row["payload_json"])
+        if row["item_index"] >= len(payload):
+            continue
+        item = payload[row["item_index"]]
+        text = " ".join(str(item.get(key, "")) for key in ("question", "front", "back", "citation"))
+        cite = " ".join(str(item.get("citation", "")).split()).casefold()
+        home = {c["id"] for c in chunks if len(cite) >= 8 and cite in " ".join(c["text"].split()).casefold()}
+        words = _words(text)
+
+        pool = [c for c in concepts if c["chunk_id"] in home]
+        best = None
+        if pool:      # câu nằm trong đoạn của (các) ý này
+            top = max(pool, key=lambda c: _overlap(words, c))
+            if len(pool) == 1 or _overlap(words, top) > 0:
+                best = top["id"]
+        else:         # không ý nào thuộc đoạn đó: chỉ gắn khi giống đủ nhiều
+            top = max(concepts, key=lambda c: _overlap(words, c))
+            if _overlap(words, top) >= MIN_OVERLAP:
+                best = top["id"]
+        if best is not None:
+            conn.execute("UPDATE srs_items SET concept_id = ? WHERE id = ?", (best, row["id"]))
+            linked += 1
+    conn.commit()
+    return linked
 
 
 def due_items(conn, document_id: int, today: dt.date, limit: int = 5) -> list[dict]:

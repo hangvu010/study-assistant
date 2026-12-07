@@ -87,10 +87,30 @@ def parse_concept(raw: str, chunk: str) -> dict | None:
             "prereqs": [prereq.strip()] if isinstance(prereq, str) and prereq.strip() else []}
 
 
-def explain_prompt(name: str, summary: str, chunks: list[str], note: str = "") -> str:
+MAX_THOUGHT = 400
+
+
+def clean_thought(text: str) -> str:
+    """Chữ người học viết đưa vào prompt: gộp khoảng trắng, bỏ ký tự điều khiển, cắt gọn."""
+    flat = "".join(ch if ch.isprintable() else " " for ch in str(text))
+    return " ".join(flat.split())[:MAX_THOUGHT]
+
+
+def explain_prompt(name: str, summary: str, chunks: list[str], previous: str = "",
+                   thought: str = "", chosen: str = "") -> str:
+    """previous: lời giảng lần trước (khi giảng lại). thought: người học tự giải thích ("nghĩ
+    thành lời"). chosen: lựa chọn sai họ vừa bấm. Có thought hoặc chosen thì lời giảng lại phải
+    chỉ đúng chỗ hiểu sai đó, vẫn chỉ dựa vào các đoạn."""
     numbered = "\n\n".join(f"[{i}] {text[:900]}" for i, text in enumerate(chunks, start=1))
-    extra = f"\nNgười học vừa trả lời sai. Giải thích lại cách khác, ngắn hơn: {note[:200]}" \
-        if note else ""
+    extra = ""
+    if previous:
+        extra += "\nNgười học vừa trả lời sai. Giải thích lại cách khác, ngắn hơn."
+    thought = clean_thought(thought)
+    if thought:
+        extra += (f"\nNgười học viết ra cách hiểu của họ: \u201c{thought}\u201d. "
+                  "Hãy nói rõ chỗ nào trong đó chưa đúng theo các đoạn và sửa lại.")
+    if chosen:
+        extra += f"\nLựa chọn sai họ vừa bấm: \u201c{clean_thought(chosen)[:200]}\u201d."
     user = (
         f"Các đoạn tài liệu:\n{numbered}\n\n"
         f"Giảng cho người mới học ý \"{name}\" ({summary[:200]}), bằng tiếng Việt, "

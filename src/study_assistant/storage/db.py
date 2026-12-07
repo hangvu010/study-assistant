@@ -58,6 +58,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    from study_assistant.tutor.store import ensure_schema  # bảng của chế độ dạy (C2)
+
+    ensure_schema(conn)
     conn.commit()
 
 

@@ -38,12 +38,14 @@ Retrieve = Callable[[int, str], list[int]]   # (document_id, truy vấn) -> chun
 class Tutor:
     def __init__(self, conn, complete: Complete, retrieve: Retrieve | None = None,
                  today: Callable[[], dt.date] = dt.date.today,
-                 stop: Callable[[], bool] | None = None):
+                 stop: Callable[[], bool] | None = None,
+                 on_step: Callable[[str], None] | None = None):
         self.conn = conn
         self.complete = complete
         self.retrieve = retrieve
         self.today = today
         self.stop = stop or (lambda: False)
+        self.on_step = on_step or (lambda text: None)   # báo giao diện đang làm gì
         self._reset(None, "")
 
     # ---------- trạng thái ----------
@@ -98,7 +100,9 @@ class Tutor:
 
     # ---------- gọi model ----------
 
-    def _call(self, prompt: str, grammar: str, parse):
+    def _call(self, prompt: str, grammar: str, parse, label: str = ""):
+        if label:
+            self.on_step(label)
         for _ in range(TRIES):
             if self.stop():
                 return None
@@ -131,7 +135,8 @@ class Tutor:
             if item is None or any(similar(item["question"], old) for old in avoid):
                 return None
             return shuffle_choices(item)
-        return self._call(_quiz_prompt(chunk, avoid, focus), QUIZ_GBNF, parse)
+        return self._call(_quiz_prompt(chunk, avoid, focus), QUIZ_GBNF, parse,
+                          "Đang soạn câu hỏi")
 
     # ---------- Đo ----------
 
@@ -175,7 +180,8 @@ class Tutor:
             known = [c["name"] for c in found]
             concept = self._call(prompts.concept_prompt(text, self.goal, known),
                                  prompts.CONCEPT_GBNF,
-                                 lambda raw, t=text: prompts.parse_concept(raw, t))
+                                 lambda raw, t=text: prompts.parse_concept(raw, t),
+                                 f"Đang rút ý chính ({len(found) + 1}/{MAX_CONCEPTS})")
             if concept is None or any(similar(concept["name"], k, 0.6) for k in known):
                 continue
             found.append({**concept, "chunk_id": chunk_id})
@@ -306,7 +312,8 @@ class Tutor:
             return False
         texts = [text for _, text in picked]
         lesson = self._call(prompts.explain_prompt(concept["name"], concept["summary"], texts, note),
-                            prompts.EXPLAIN_GBNF, lambda raw: prompts.parse_explain(raw, texts))
+                            prompts.EXPLAIN_GBNF, lambda raw: prompts.parse_explain(raw, texts),
+                            f"Đang soạn lời giảng: {concept['name']}")
         if lesson is None:
             return False
         source_id = picked[lesson["source"] - 1][0]

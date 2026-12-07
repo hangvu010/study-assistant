@@ -18,6 +18,9 @@ from study_assistant.retrieval.pipeline import RAGPipeline
 from study_assistant.storage import db
 from study_assistant.study.brief import summarize_document
 from study_assistant.study.quiz import build_cards, build_quiz
+from study_assistant.tutor.machine import Tutor
+
+TUTOR_MAX_TOKENS = 700   # lời giảng dài hơn một câu quiz (tối đa 700 + 300 ký tự)
 
 
 class IngestWorker(QObject):
@@ -65,14 +68,19 @@ class AskWorker(QObject):
     quiz_ready = Signal(object)
     cards_ready = Signal(object)
     study_progress = Signal(str, int, int)  # (quiz|cards, đã có, cần)
+    tutor_ready = Signal(object)            # snapshot() của máy trạng thái dạy học
+    tutor_step = Signal(str)                # "Đang soạn câu hỏi"...
 
-    def __init__(self, db_path=None, models: ModelManager | None = None, pipeline_factory=None):
+    def __init__(self, db_path=None, models: ModelManager | None = None, pipeline_factory=None,
+                 tutor_complete=None):
         super().__init__()
         self._db_path = db_path or config.db_path()
         self._models = models or ModelManager()
         self._pipeline_factory = pipeline_factory or RAGPipeline
         self._conn = None
         self._cancel = threading.Event()
+        self._tutor: Tutor | None = None
+        self._tutor_complete = tutor_complete   # test đưa model giả vào đây
 
     def request_cancel(self) -> None:
         self._cancel.set()
@@ -108,13 +116,58 @@ class AskWorker(QObject):
         except Exception as exc:  # noqa: BLE001
             self.brief_ready.emit({"summary": "", "questions": [], "error": str(exc)})
 
-    def _complete(self, prompt: str, grammar: str | None = None) -> str:
+    def _complete(self, prompt: str, grammar: str | None = None, max_tokens: int = 450) -> str:
         # Giữ khóa model từng lần gọi (vài giây), không giữ suốt cả bộ quiz: luồng nạp tài liệu
         # vẫn chen vào embed được giữa hai lần gọi.
         with self._models.hold():
             text, _stats = self._models.get_llm().generate(
-                prompt, max_tokens=450, grammar=grammar)
+                prompt, max_tokens=max_tokens, grammar=grammar)
         return text
+
+    # ---------- Học cùng trợ lý ----------
+    # Máy trạng thái sống trong luồng này (cùng luồng với Llama). Giao diện chỉ gửi lệnh
+    # và nhận lại snapshot, không chạm vào Tutor trực tiếp.
+
+    def _retrieve(self, document_id: int, query: str) -> list[int]:
+        row = self._connection().execute(
+            "SELECT notebook_id FROM documents WHERE id = ?", (document_id,)).fetchone()
+        if row is None:
+            return []
+        pipeline = self._pipeline_factory(self._connection(), self._models)
+        fused, _bm25, _dense = pipeline.retrieve(row[0], query)
+        return [hit.chunk_id for hit in fused]
+
+    def _tutor_machine(self) -> Tutor:
+        if self._tutor is None:
+            complete = self._tutor_complete or (
+                lambda prompt, grammar=None: self._complete(prompt, grammar, TUTOR_MAX_TOKENS))
+            retrieve = None if self._tutor_complete else self._retrieve
+            self._tutor = Tutor(self._connection(), complete, retrieve,
+                                stop=self._cancel.is_set, on_step=self.tutor_step.emit)
+        return self._tutor
+
+    def _tutor_run(self, action) -> None:
+        self._cancel.clear()
+        try:
+            self.tutor_ready.emit(action(self._tutor_machine()))
+        except Exception as exc:  # noqa: BLE001 - lỗi model không được làm sập cửa sổ
+            self.failed.emit(f"Lỗi ở chế độ học cùng trợ lý: {exc}")
+
+    @Slot(int, str)
+    def tutor_start(self, document_id: int, goal: str):
+        self._tutor_run(lambda tutor: tutor.start(document_id, goal))
+
+    @Slot(int)
+    def tutor_answer(self, choice: int):
+        self._tutor_run(lambda tutor: tutor.answer(None if choice < 0 else choice))
+
+    @Slot()
+    def tutor_next(self):
+        self._tutor_run(lambda tutor: tutor.next())
+
+    @Slot(list)
+    def tutor_confirm(self, selected: list):
+        self._tutor_run(lambda tutor: tutor.confirm_plan([int(i) for i in selected]))
 
     def _run_study(self, kind: str, document_id: int, n: int, build):
         self._cancel.clear()

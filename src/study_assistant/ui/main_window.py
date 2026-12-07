@@ -38,6 +38,7 @@ from study_assistant.core.model_manager import ModelManager
 from study_assistant.ingest import service
 from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
+from study_assistant.tutor import store as tutor_store
 from study_assistant.ui.chat_view import ChatView, timing_line
 from study_assistant.ui.icons import icon
 from study_assistant.ui.labels import citation_caption, citation_tip
@@ -46,6 +47,7 @@ from study_assistant.ui.states import StatePanel
 from study_assistant.ui.study_pane import StudyPane
 from study_assistant.ui.theme import apply_theme, saved_theme
 from study_assistant.ui.tokens import FONT, SPACE, Palette, palette
+from study_assistant.ui.tutor_pane import TutorPane
 from study_assistant.ui.workers import AskWorker, BackendWorker, IngestWorker
 from study_assistant.ui.wrapping import WrappingList
 
@@ -76,6 +78,10 @@ class MainWindow(QMainWindow):
     summarize_requested = Signal(int)
     quiz_requested = Signal(int, int)
     cards_requested = Signal(int, int)
+    tutor_start_requested = Signal(int, str)
+    tutor_answer_requested = Signal(int)
+    tutor_next_requested = Signal()
+    tutor_confirm_requested = Signal(list)
 
     def __init__(self, worker: BackendWorker | None = None, db_path=None, warmup: bool = True):
         super().__init__()
@@ -270,20 +276,24 @@ class MainWindow(QMainWindow):
         quiz_view = _with_header("Quiz", self.quiz_doc, self.quiz_btn, self.quiz_state)
         cards_view = _with_header("Flashcard", self.cards_doc, self.cards_btn, self.cards_state)
 
-        # Học cùng trợ lý: chưa làm. Nói thật là chưa có, không giả số liệu.
-        self.tutor_state = StatePanel(QWidget())
-        self.tutor_state.set_empty(
-            "Học cùng trợ lý: đang xây dựng",
-            "Chế độ này sẽ hỏi vài câu để biết bạn đã nắm gì, lập lộ trình cho bạn duyệt, "
-            "rồi dạy từng bước có trích dẫn và cho luyện tập. Trong lúc chờ, bạn vẫn hỏi đáp, "
-            "làm quiz và ôn thẻ như bình thường.",
-        )
+        # Học cùng trợ lý (C2): Đo → Kế hoạch → Dạy → Luyện, máy trạng thái chạy ở luồng hỏi.
+        self.tutor_pane = TutorPane()
+        self.tutor_doc = QLabel("")
+        self.tutor_doc.setObjectName("Muted")
+        self.tutor_btn = QPushButton("Bắt đầu buổi học")
+        self.tutor_btn.setObjectName("Primary")
+        self.tutor_btn.setEnabled(False)
+        self.tutor_state = StatePanel(_scroll(self.tutor_pane))
+        self.tutor_state.set_empty("Chưa chọn tài liệu",
+                                   "Chọn một tài liệu ở thanh bên trái để học cùng trợ lý.")
+        tutor_view = _with_header("Học cùng trợ lý", self.tutor_doc, self.tutor_btn,
+                                  self.tutor_state)
 
         self.tabs.addTab(self.chat_state, "Hỏi đáp")
         self.tabs.addTab(self.summary_state, "Tóm tắt")
         self.tabs.addTab(quiz_view, "Quiz")
         self.tabs.addTab(cards_view, "Flashcard")
-        self.tabs.addTab(self.tutor_state, "Học cùng trợ lý")
+        self.tabs.addTab(tutor_view, "Học cùng trợ lý")
 
         self.panel_btn = _tool("Ẩn hoặc hiện panel nguồn")
         self.panel_btn.setCheckable(True)
@@ -359,6 +369,13 @@ class MainWindow(QMainWindow):
             self.ask_worker.quiz_ready.connect(self._on_quiz)
             self.ask_worker.cards_ready.connect(self._on_cards)
             self.ask_worker.study_progress.connect(self._on_study_progress)
+        if hasattr(self.ask_worker, "tutor_ready"):
+            self.tutor_start_requested.connect(self.ask_worker.tutor_start)
+            self.tutor_answer_requested.connect(self.ask_worker.tutor_answer)
+            self.tutor_next_requested.connect(self.ask_worker.tutor_next)
+            self.tutor_confirm_requested.connect(self.ask_worker.tutor_confirm)
+            self.ask_worker.tutor_ready.connect(self._on_tutor)
+            self.ask_worker.tutor_step.connect(self._on_tutor_step)
 
     def _wire_ui(self) -> None:
         self.new_notebook_btn.clicked.connect(self._new_notebook)
@@ -366,6 +383,13 @@ class MainWindow(QMainWindow):
         self.add_pdf_btn.clicked.connect(self._add_pdf)
         self.delete_doc_btn.clicked.connect(self._delete_document)
         self.quiz_btn.clicked.connect(self._request_quiz)
+        self.tutor_btn.clicked.connect(self._request_tutor)
+        self.tutor_pane.start_requested.connect(lambda _goal: self._request_tutor())
+        self.tutor_pane.answer_chosen.connect(self._tutor_answer)
+        self.tutor_pane.next_requested.connect(self._tutor_next)
+        self.tutor_pane.plan_confirmed.connect(self._tutor_confirm)
+        self.tutor_pane.source_requested.connect(self._show_tutor_source)
+        self.tutor_state.action_clicked.connect(self._request_tutor)
         self.cards_btn.clicked.connect(self._request_cards)
         self.documents.itemClicked.connect(self._load_saved_study)
         self.documents.currentItemChanged.connect(self._on_document_changed)
@@ -409,6 +433,8 @@ class MainWindow(QMainWindow):
         self.theme_btn.setIcon(icon("sun" if p.name == "dark" else "moon", p.text))
         self.quiz_btn.setIcon(icon("list-checks", p.accent_text))
         self.cards_btn.setIcon(icon("layers", p.accent_text))
+        self.tutor_btn.setIcon(icon("graduation-cap", p.accent_text))
+        self.tutor_pane.source_btn.setIcon(icon("book-open", p.text))
         for index, name in enumerate(("message-square", "file-text", "list-checks", "layers",
                                       "graduation-cap")):
             self.tabs.setTabIcon(index, icon(name, p.muted))
@@ -556,6 +582,79 @@ class MainWindow(QMainWindow):
         self.cards_btn.setEnabled(False)
         self.cards_requested.emit(int(document_id), 6)
 
+    # ---------- Học cùng trợ lý ----------
+    def _request_tutor(self):
+        document_id = self._selected_document()
+        if document_id is None:
+            self.status.setText("Hãy chọn một tài liệu.")
+            return
+        self.show_view("tutor")
+        self.tutor_btn.setEnabled(False)
+        self.tutor_state.set_loading(
+            f"Đang đọc {self._selected_title()} để rút ý chính và soạn câu đo. "
+            "Mỗi bước mất vài giây tới vài chục giây tùy máy.")
+        self.status.setText("Đang chuẩn bị buổi học...")
+        self.tutor_start_requested.emit(int(document_id), self.tutor_pane.goal.text().strip())
+
+    def _reset_tutor(self, document_id: int) -> None:
+        self.tutor_btn.setText("Bắt đầu buổi học")
+        self.tutor_pane.reset(_tutor_hint(tutor_store.load_session(self.conn, document_id)))
+        self.tutor_state.show_content()
+
+    def _tutor_answer(self, choice: int):
+        self.tutor_answer_requested.emit(int(choice))
+
+    def _tutor_next(self):
+        # Sang ý mới hoặc vào pha Luyện thì model phải viết, nên hiện trạng thái đang làm.
+        if self.tutor_pane.snapshot.get("phase") == "teach":
+            self.tutor_state.set_loading("Đang chuẩn bị bước tiếp theo...")
+        self.tutor_next_requested.emit()
+
+    def _tutor_confirm(self, selected: list):
+        self.tutor_state.set_loading(f"Đang soạn lời giảng cho {len(selected)} ý...")
+        self.tutor_confirm_requested.emit(list(selected))
+
+    def _on_tutor_step(self, text: str):
+        if self.tutor_state.state == "loading":
+            self.tutor_state.loading_text.setText(f"{text}...")
+        self.status.setText(f"{text}...")
+
+    def _on_tutor(self, snap: dict):
+        self.tutor_btn.setEnabled(self._selected_document() is not None)
+        self.tutor_btn.setText("Bắt đầu lại" if snap["phase"] not in ("idle", "done")
+                               else "Bắt đầu buổi học")
+        if snap["document_id"] is not None and snap["document_id"] != self._selected_document():
+            return  # người học đã chọn tài liệu khác trong lúc chờ
+        self.tutor_pane.render(snap)
+        self.tutor_state.show_content()
+        lesson = snap.get("lesson")
+        if lesson and snap.get("feedback") is None and snap["step"] == 1:
+            self._show_tutor_source()
+        names = {"idle": snap.get("notice") or "Sẵn sàng.", "probe": "Trả lời vài câu đo.",
+                 "plan": "Duyệt lộ trình.", "teach": "Đang học.", "practice": "Đang luyện.",
+                 "done": "Xong buổi học."}
+        self.status.setText(names[snap["phase"]])
+
+    def _show_tutor_source(self):
+        """Đưa nguồn của lời giảng vào panel phải, tô đúng cụm căn cứ như trích dẫn hỏi đáp."""
+        lesson = self.tutor_pane.snapshot.get("lesson")
+        if not lesson:
+            return
+        sources = db.get_sources(self.conn, lesson["chunk_ids"])
+        self.citations.clear()
+        for chunk_id in lesson["chunk_ids"]:
+            src = sources.get(chunk_id)
+            if src is None:
+                continue
+            self._add_citation_item(
+                citation_caption(path=src.path, title=src.document_title, locator=src.locator,
+                                 page_start=src.page_start, page_end=src.page_end),
+                src.path, src.page_start, lesson["citation"], citation_tip(src.chunk_id))
+        self._update_citations_hint()
+        if self.citations.count():
+            self.citations.setCurrentRow(0)
+            self._open_citation(self.citations.item(0))
+
     def _load_saved_study(self, _item=None):
         document_id = self._selected_document()
         if document_id is None:
@@ -574,15 +673,17 @@ class MainWindow(QMainWindow):
         self.delete_doc_btn.setEnabled(has_doc and not self._ingesting)
         self.quiz_btn.setEnabled(has_doc)
         self.cards_btn.setEnabled(has_doc)
+        self.tutor_btn.setEnabled(has_doc)
         title = self._selected_title()
-        for label in (self.quiz_doc, self.cards_doc):
+        for label in (self.quiz_doc, self.cards_doc, self.tutor_doc):
             label.setText(f"Từ: {title}" if has_doc else "")
         if not has_doc:
-            for state in (self.summary_state, self.quiz_state, self.cards_state):
+            for state in (self.summary_state, self.quiz_state, self.cards_state, self.tutor_state):
                 state.set_empty("Chưa chọn tài liệu",
                                 "Chọn một tài liệu ở thanh bên trái để xem phần này.")
             return
         document_id = int(self._selected_document())
+        self._reset_tutor(document_id)
         self.summary_title.setText(title)
         brief = db.get_brief(self.conn, document_id)
         if brief:
@@ -733,6 +834,9 @@ class MainWindow(QMainWindow):
         if "quiz" in message:
             self.quiz_btn.setEnabled(True)
             self.quiz_state.set_error(message, retry=True)
+        elif "trợ lý" in message:
+            self.tutor_btn.setEnabled(True)
+            self.tutor_state.set_error(message, retry=True)
         elif "thẻ" in message:
             self.cards_btn.setEnabled(True)
             self.cards_state.set_error(message, retry=True)
@@ -753,7 +857,8 @@ class MainWindow(QMainWindow):
         path = item.data(Qt.ItemDataRole.UserRole) or ""
         page = item.data(Qt.ItemDataRole.UserRole + 1)
         quote = item.data(Qt.ItemDataRole.UserRole + 2) or ""
-        if str(path).lower().endswith(".pdf") and page:
+        # File gốc đã bị dời hoặc xoá thì hiện chữ của đoạn, không để lỗi làm hỏng vòng sự kiện.
+        if str(path).lower().endswith(".pdf") and page and Path(path).is_file():
             self.pdf_pane.open_at(str(path), int(page), quote)
         else:
             self.pdf_pane.show_text(item.text(), quote)
@@ -862,6 +967,14 @@ class MainWindow(QMainWindow):
         elif self._models is not None:
             self._models.release_all()
         super().closeEvent(event)
+
+
+def _tutor_hint(session: dict | None) -> str:
+    if not session or session["phase"] in ("idle", "done"):
+        return ""
+    names = {"probe": "Đo", "plan": "Kế hoạch", "teach": "Dạy", "practice": "Luyện"}
+    return (f"Buổi trước dừng ở pha {names.get(session['phase'], session['phase'])}. "
+            "Mức nắm vững đã lưu; bắt đầu lại sẽ dùng các ý đã rút và đo lại từ đầu.")
 
 
 def _scroll(widget: QWidget) -> QScrollArea:

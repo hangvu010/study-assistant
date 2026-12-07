@@ -1,7 +1,7 @@
 """Sinh stylesheet Qt (QSS) từ token. Không viết mã màu ở chỗ nào khác.
 
 Tên object (setObjectName) dùng làm móc: Sidebar, RightPanel, ViewTitle, Muted,
-Primary, Danger, ErrorBanner, EmptyTitle. Đặt tên ở widget, màu nằm ở đây.
+Primary, Danger, ErrorBanner, EmptyTitle, Phase, PhaseActive, Question. Đặt tên ở widget, màu nằm ở đây.
 """
 from study_assistant.ui.tokens import FONT, FONT_FAMILY, SPACE, Palette
 
@@ -22,6 +22,11 @@ QLabel#SectionLabel {{ color: {p.muted}; font-size: {f.label}pt; font-weight: 60
                       padding-top: {s.sm}px; }}
 QLabel#ViewTitle {{ font-size: {f.title}pt; font-weight: 600; }}
 QLabel#Muted {{ color: {p.muted}; font-size: {f.label}pt; }}
+QLabel#Phase {{ color: {p.muted}; font-size: {f.label}pt; padding-bottom: {s.xs}px;
+    border-bottom: 2px solid transparent; }}
+QLabel#PhaseActive {{ color: {p.text}; font-size: {f.label}pt; font-weight: 600;
+    padding-bottom: {s.xs}px; border-bottom: 2px solid {p.accent}; }}
+QLabel#Question {{ font-size: {f.title}pt; font-weight: 600; }}
 QLabel#EmptyTitle {{ font-size: {f.heading}pt; font-weight: 600; }}
 QLabel#EmptyHint {{ color: {p.muted}; }}
 QLabel#ErrorBanner {{ background: {p.danger_soft}; color: {p.danger};

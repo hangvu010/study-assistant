@@ -4,20 +4,14 @@
   "goal": "",
   "concepts": [
     "Ngăn xếp",
-    "Cấu trúc dữ liệu hàng đợi",
     "Tìm kiếm nhị phân",
     "Sắp xếp nổi bọt"
   ],
-  "probe_questions": 4,
+  "probe_questions": 3,
   "plan": [
     {
       "name": "Ngăn xếp",
       "level": 0.4,
-      "selected": true
-    },
-    {
-      "name": "Cấu trúc dữ liệu hàng đợi",
-      "level": 0.0,
       "selected": true
     },
     {
@@ -31,25 +25,62 @@
       "selected": true
     }
   ],
-  "lessons": [],
-  "check_questions": 0,
-  "practice_items": 1,
+  "lessons": [
+    {
+      "name": "Ngăn xếp",
+      "retry": false,
+      "explanation": "Ngăn xếp hoạt động theo nguyên tắc LIFO (Last In First Out). Thao tác push thêm phần tử vào đỉnh ngăn xếp, thao tác pop lấy phần tử ở đỉnh ra, và thao tác peek xem phần tử ở đỉnh mà không lấy ra. Ngăn xếp được dùng trong các ứng dụng thực tế như kiểm tra các dấu ngoặc có được đóng mở đúng cặp.",
+      "citation": "cấu trúc dữ liệu tuyến tính hoạt động theo nguyên tắc vào sau ra trước,"
+    },
+    {
+      "name": "Tìm kiếm nhị phân",
+      "retry": false,
+      "explanation": "Tìm kiếm nhị phân so sánh giá trị cần tìm với phần tử ở giữa đoạn đang xét. Nếu giá trị cần tìm nhỏ hơn, tìm tiếp ở nửa bên trái; nếu lớn hơn, tìm ở nửa bên phải. Phạm vi tìm kiếm giảm dần mỗi lần so sánh.",
+      "citation": "Tìm kiếm nhị phân là thuật toán tìm một giá trị trong"
+    },
+    {
+      "name": "Sắp xếp nổi bọt",
+      "retry": false,
+      "explanation": "Sắp xếp nổi bọt so sánh các phần tử tiếp tục đổi chỗ nếu không đúng thứ tự. Mỗi lần so sánh, phần tử lớn nhất còn lại sẽ di chuyển đến cuối mảng.",
+      "citation": "lặp đi lặp lại việc so sánh hai phần tử đứng cạnh nhau và đổi chỗ nếu chúng sai thứ tự. Sau mỗi lượt, phần tử lớn nhất còn lại sẽ nổi lên cuối mảng giống như bọt khí nổi lên mặt"
+    }
+  ],
+  "check_questions": 3,
+  "practice_items": 0,
   "final_phase": "done",
-  "model_calls": 21,
-  "seconds_total": 457.7,
+  "model_calls": 17,
+  "seconds_total": 467.9,
   "steps": [
     {
       "step": "start",
       "phase_after": "probe",
-      "model_calls": 8,
-      "seconds": 141.4
+      "model_calls": 7,
+      "seconds": 175.6
     },
     {
       "step": "confirm_plan",
-      "phase_after": "practice",
-      "model_calls": 13,
-      "seconds": 316.3
+      "phase_after": "teach",
+      "model_calls": 2,
+      "seconds": 52.4
+    },
+    {
+      "step": "teach_next",
+      "phase_after": "teach",
+      "model_calls": 2,
+      "seconds": 47.1
+    },
+    {
+      "step": "teach_next",
+      "phase_after": "teach",
+      "model_calls": 2,
+      "seconds": 57.2
+    },
+    {
+      "step": "teach_next",
+      "phase_after": "done",
+      "model_calls": 4,
+      "seconds": 135.6
     }
   ],
-  "notice": "Chưa giảng được ý \"Sắp xếp nổi bọt\" có căn cứ, đã bỏ qua."
+  "notice": ""
 }

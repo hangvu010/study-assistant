@@ -63,6 +63,7 @@ class Tutor:
         self.feedback: dict | None = None  # kết quả câu vừa trả lời, chờ người học bấm Tiếp
         self.retried: set[int] = set()     # ý đã được giảng lại một lần
         self.weak: list[int] = []
+        self.asked: dict[int, list[dict]] = {}  # câu đã hỏi theo ý, để luyện lại không cần model
         self.notice = ""
 
     def snapshot(self) -> dict:
@@ -228,6 +229,8 @@ class Tutor:
             state = srs.review(q["review"], quality, self.today())
             store.save_review(self.conn, q["srs_id"], state)
             text += f" (Ôn lại sau {state.interval} ngày.)"
+        if q["kind"] == "quiz" and q.get("concept_id") is not None and q.get("srs_id") is None:
+            self.asked.setdefault(q["concept_id"], []).append(q)
         if not correct and q.get("concept_id") is not None and q["concept_id"] not in self.weak:
             self.weak.append(q["concept_id"])
         self.feedback = {"correct": correct, "answer": q.get("answer"), "chosen": choice,
@@ -357,18 +360,28 @@ class Tutor:
                          "concept_id": due["concept_id"], "srs_id": due["srs_id"]}
             entry["review"] = due["review"]
             items.append(entry)
-        # Ý còn yếu mà chưa có bài đến hạn: hỏi lại câu kiểm tra đã gặp, xáo lựa chọn khác đi.
+        # Ý còn yếu: hỏi lại câu gần nhất đã sai về ý đó, đảo vị trí lựa chọn (không tốn lần
+        # gọi model). Chưa từng có câu nào về ý đó thì mới nhờ model soạn câu mới.
         rng = random.Random(len(self.weak))
+        texts = dict(self._chunks())
         for cid in self.weak:
             if len(items) >= PRACTICE_MAX:
                 break
+            if self.asked.get(cid):
+                items.append(rotate_choices(self.asked[cid][-1]))
+                continue
             concept = self._concept(cid)
-            texts = dict(self._chunks())
             chunk = texts.get(concept["chunk_id"]) if concept else None
-            item = self._question(chunk, concept["summary"], []) if chunk else None
+            item = self._question(chunk, concept["citation"], []) if chunk else None
             if item is not None:
                 items.append(self._quiz_entry(item, cid))
         rng.shuffle(items)
         self.questions, self.index = items, 0
         if not items:
             self.phase = "done"
+
+
+def rotate_choices(entry: dict) -> dict:
+    """Câu cũ, lựa chọn dịch đi một vị trí: đáp án đúng không còn nằm chỗ người học đã thấy."""
+    choices = entry["choices"][1:] + entry["choices"][:1]
+    return {**entry, "choices": choices, "answer": (entry["answer"] - 1) % len(choices)}

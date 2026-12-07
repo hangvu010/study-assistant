@@ -278,3 +278,24 @@ def test_salvage_citation_from_real_failure():
         "Ngăn xếp (stack) là một"
     assert prompts.salvage_citation("hàng đợi vào trước ra trước", [chunk]) is None
     assert prompts.salvage_citation("x: một cấu trúc dữ liệu phi tuyến", [chunk]) is None  # 5 từ
+
+
+def test_practice_reasks_missed_question_without_model(conn):
+    doc = seed_document(conn)
+    llm = FakeTutorLLM()
+    tutor = _tutor(conn, llm)
+    snap = tutor.start(doc, "")
+    missed = tutor.questions[0]
+    tutor.answer((missed["answer"] + 1) % 4)          # sai câu đầu, đúng các câu sau
+    snap = tutor.next()
+    while snap["phase"] == "probe":
+        tutor.answer(right_choice(snap, tutor))
+        snap = tutor.next()
+    calls = len(llm.calls)
+    snap = tutor.confirm_plan([])                       # bỏ qua dạy, vào luyện
+    assert len(llm.calls) == calls                      # luyện lại không gọi model
+    assert snap["phase"] == "practice" and snap["total"] == 1
+    again = tutor.questions[0]
+    assert again["text"] == missed["text"]
+    assert again["choices"][again["answer"]] == missed["choices"][missed["answer"]]
+    assert again["answer"] != missed["answer"]

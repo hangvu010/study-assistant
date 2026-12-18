@@ -81,6 +81,12 @@ class AskWorker(QObject):
         self._cancel = threading.Event()
         self._tutor: Tutor | None = None
         self._tutor_complete = tutor_complete   # test đưa model giả vào đây
+        self._lang = "vi"
+
+    @Slot(str)
+    def set_language(self, lang: str) -> None:
+        if lang in ("vi", "source"):
+            self._lang = lang
 
     def request_cancel(self) -> None:
         self._cancel.set()
@@ -112,7 +118,7 @@ class AskWorker(QObject):
 
             with self._models.hold():
                 brief = summarize_document(
-                    self._connection(), document_id, complete, force=force)
+                    self._connection(), document_id, complete, force=force, lang=self._lang)
             self.brief_ready.emit(brief or {"summary": "", "questions": []})
         except Exception as exc:  # noqa: BLE001
             self.brief_ready.emit({"summary": "", "questions": [], "error": str(exc)})
@@ -189,7 +195,7 @@ class AskWorker(QObject):
         items = build(
             chunks, n, self._complete, stop=self._cancel.is_set,
             progress=lambda done, total: self.study_progress.emit(kind, done, total),
-            stats=stats,
+            stats=stats, lang=self._lang,
         )
         cancelled = self._cancel.is_set()
         if items and not cancelled:

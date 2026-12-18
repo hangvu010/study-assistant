@@ -4,6 +4,15 @@
 
 ## [Chưa phát hành]
 
+### 18/12/2026: bộ chọn ngôn ngữ chung, chống trôi ngôn ngữ Quiz/Flashcard và sửa giải thích đáp án
+
+1. **Bộ chọn ngôn ngữ đầu ra dùng chung (`ui/main_window.py`, `ui/workers.py`, `study/brief.py`, `study/quiz.py`).** Thêm hộp chọn `lang_box` ở thanh bên (`Tiếng Việt` / `Ngôn ngữ gốc tài liệu`, lưu trong `QSettings`) truyền qua `AskWorker.set_language` xuống Tóm tắt, Quiz và Flashcard.
+2. **Chống trôi Anh–Việt ở Quiz & Flashcard (`study/quiz.py`).** Đưa `citation` xuống cuối `QUIZ_GBNF` và `CARD_GBNF` để câu trích tiếng Anh không kéo model viết câu hỏi/mặt thẻ sang tiếng Anh; thêm `matches_language(..., lang="vi")` loại mục bị trôi hoàn toàn sang tiếng Anh ở chế độ tiếng Việt (và cho phép ở chế độ `source`).
+3. **Sửa lệch chữ cái đáp án trong giải thích (`study/quiz.py`).** Thêm `clean_explanation` xóa cụm như `"Do đó, đáp án đúng là B."` vì `shuffle_choices` xáo thứ tự lựa chọn; dặn trong prompt không nhắc chữ cái A/B/C/D.
+
+Kết quả đo trên Windows 11 (`18/12/2026`, nhánh `wip/phase2-quality`):
+- `pytest -m "not model" -q`: **194 passed, 5 deselected in 39.15 s** (gồm `test_scale.py` 1.25 và 1.5 không `clipped`); `ruff check src tests scripts`: sạch.
+
 ### 18/12/2026: làm sạch tiêu đề PDF, chunk tiếng Anh, cổng bằng chứng kép và hỏi tổng quan
 
 1. **Làm sạch tiêu đề PDF lặp (`ingest/loaders/pdf.py`).** Thêm `clean_pdf_line` rút gọn tiêu đề lặp do font in đậm giả (ví dụ `"Part Part 1: 1: MS Project UI MS Project UI"` → `"Part 1: MS Project UI"`) và loại dòng trùng liền kề.

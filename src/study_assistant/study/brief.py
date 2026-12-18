@@ -129,17 +129,22 @@ def parse_brief(raw: str) -> dict | None:
     return {"summary": " ".join(summary.split()), "questions": cleaned}
 
 
-def brief_prompt(chunks: list[str]) -> str:
+def brief_prompt(chunks: list[str], lang: str = "vi") -> str:
     """Lấy tối đa 6 đoạn rải đều từ đầu đến cuối tài liệu; không ghi chữ mẫu dễ bị chép lại."""
     from study_assistant.study.quiz import spread_order
 
     indices = sorted(spread_order(len(chunks), 6)[:6])
     body = "\n\n".join(chunks[i][:500] for i in indices)
+    lang_note = (
+        "theo đúng ngôn ngữ gốc của tài liệu"
+        if lang == "source"
+        else "bằng tiếng Việt"
+    )
     user = (
         "Các đoạn tiêu biểu của tài liệu:\n" + body
-        + "\n\nHãy viết một đối tượng JSON bằng tiếng Việt gồm đúng 2 khóa:\n"
-        "- summary: tóm tắt nội dung chính thật sự của tài liệu trên trong 2 đến 4 câu.\n"
-        "- questions: danh sách đúng 3 câu hỏi gợi ý khác nhau bám sát tài liệu, "
+        + f"\n\nHãy viết một đối tượng JSON {lang_note} gồm đúng 2 khóa:\n"
+        f"- summary: tóm tắt nội dung chính thật sự của tài liệu trên trong 2 đến 4 câu ({lang_note}).\n"
+        f"- questions: danh sách đúng 3 câu hỏi gợi ý khác nhau bám sát tài liệu ({lang_note}), "
         "không ghi số thứ tự như Câu hỏi 1 ở đầu."
     )
     return chatml(_SYSTEM, user)
@@ -156,10 +161,10 @@ def _invoke(complete, prompt: str, grammar: str) -> str:
     return complete(prompt)
 
 
-def build_brief(chunks: list[str], complete, retries: int = 2) -> dict | None:
+def build_brief(chunks: list[str], complete, retries: int = 2, lang: str = "vi") -> dict | None:
     if not chunks:
         return None
-    prompt = brief_prompt(chunks)
+    prompt = brief_prompt(chunks, lang=lang)
     for _ in range(retries + 1):
         parsed = parse_brief(_invoke(complete, prompt, BRIEF_GBNF))
         if parsed is not None:
@@ -167,7 +172,9 @@ def build_brief(chunks: list[str], complete, retries: int = 2) -> dict | None:
     return None
 
 
-def summarize_document(conn, document_id: int, complete, *, force: bool = False) -> dict | None:
+def summarize_document(
+    conn, document_id: int, complete, *, force: bool = False, lang: str = "vi",
+) -> dict | None:
     """Dùng bản đã lưu nếu hợp lệ (trừ khi force=True). Nếu không, gọi complete và ghi SQLite."""
     if not force:
         cached = db.get_brief(conn, document_id)
@@ -176,7 +183,7 @@ def summarize_document(conn, document_id: int, complete, *, force: bool = False)
                 "summary": " ".join(cached["summary"].split()),
                 "questions": [clean_question(q) for q in cached["questions"]],
             }
-    brief = build_brief(db.chunk_texts(conn, document_id, limit=None), complete)
+    brief = build_brief(db.chunk_texts(conn, document_id, limit=None), complete, lang=lang)
     if brief is None:
         return None
     db.save_brief(conn, document_id, brief["summary"], brief["questions"])

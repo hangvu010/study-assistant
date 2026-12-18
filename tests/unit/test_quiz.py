@@ -239,3 +239,68 @@ def test_repeat_visit_focuses_on_a_different_sentence():
     assert "câu này trong đoạn: Ngăn xếp là cấu trúc" in prompts[1]
     assert "câu này trong đoạn: Hàng đợi là cấu trúc" in prompts[2]
     assert "câu này trong đoạn: Ngăn xếp là cấu trúc" in prompts[3]
+
+
+def test_clean_explanation_removes_choice_letter_references():
+    from study_assistant.study.quiz import clean_explanation, parse_quiz
+
+    assert clean_explanation("Đoạn văn mô tả thao tác này. Do đó, đáp án đúng là B.") == (
+        "Đoạn văn mô tả thao tác này."
+    )
+    chunk = "Ngăn xếp hoạt động theo nguyên tắc vào sau ra trước, viết tắt là LIFO."
+    raw = json.dumps(
+        {
+            "question": "Ngăn xếp hoạt động theo nguyên tắc nào?",
+            "choices": ["LIFO", "FIFO", "Cây", "Đồ thị"],
+            "answer": 0,
+            "explanation": "Theo đoạn văn. Đáp án đúng là A.",
+            "citation": "vào sau ra trước",
+        },
+        ensure_ascii=False,
+    )
+    parsed = parse_quiz(raw, [chunk], 1)
+    assert parsed is not None
+    assert "Đáp án đúng là A" not in parsed[0]["explanation"]
+
+
+def test_vi_language_mode_rejects_english_drift_and_source_mode_allows_it():
+    from study_assistant.study.quiz import parse_cards, parse_quiz
+
+    en_chunk = (
+        "Click any day (we have chosen Friday) and use the radio button "
+        "Set days to nonworking time in Project Information."
+    )
+    en_quiz = json.dumps(
+        {
+            "question": "The step that allows setting nonworking days in the calendar is?",
+            "choices": ["Click any day", "Click OK", "Click arrow", "Click cancel"],
+            "answer": 0,
+            "explanation": "Click any day to mark Friday as nonworking time.",
+            "citation": "Click any day (we have chosen Friday)",
+        }
+    )
+    assert parse_quiz(en_quiz, [en_chunk], 1, lang="vi") is None
+    assert parse_quiz(en_quiz, [en_chunk], 1, lang="source") is not None
+
+    en_card = json.dumps(
+        {
+            "front": "Project Information",
+            "back": "Let us change the project start date and add some more information.",
+            "citation": "Project Information",
+        }
+    )
+    assert parse_cards(en_card, [en_chunk], 1, lang="vi") is None
+    assert parse_cards(en_card, [en_chunk], 1, lang="source") is not None
+
+
+def test_quiz_and_card_prompts_follow_selected_language():
+    prompts = []
+
+    def complete(prompt, grammar=None):
+        prompts.append(prompt)
+        return "invalid"
+
+    en_chunk = "Click any day and use the radio button Set days to nonworking time in calendar."
+    build_quiz([en_chunk], 1, complete, lang="source")
+    build_cards([en_chunk], 1, complete, lang="source")
+    assert any("ngôn ngữ gốc" in p.casefold() for p in prompts)

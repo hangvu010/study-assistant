@@ -198,3 +198,17 @@ def test_corrupt_cached_brief_shows_empty_and_refresh_button(qtbot, tmp_path):
     window.summary_refresh_btn.click()
     assert window.summary_state.state == "loading"
     window.close()
+
+
+def test_language_selector_switches_between_vi_and_source(qtbot, tmp_path):
+    window = _window(qtbot, tmp_path / "lang.db", document=True)
+    values = [window.lang_box.itemData(i) for i in range(window.lang_box.count())]
+    assert values == ["vi", "source"]
+    seen = []
+    window.language_changed.connect(seen.append)
+    idx = window.lang_box.findData("source")
+    window.lang_box.setCurrentIndex(idx)
+    assert window.output_language() == "source"
+    assert seen[-1] == "source"
+    window.lang_box.setCurrentIndex(window.lang_box.findData("vi"))
+    window.close()

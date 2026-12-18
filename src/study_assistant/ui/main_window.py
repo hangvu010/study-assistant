@@ -11,7 +11,7 @@ import html
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThread, Signal
+from PySide6.QtCore import QSettings, QSize, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -78,6 +78,7 @@ class MainWindow(QMainWindow):
     warmup_requested = Signal()
     summarize_requested = Signal(int)
     resummarize_requested = Signal(int)
+    language_changed = Signal(str)
     quiz_requested = Signal(int, int)
     cards_requested = Signal(int, int)
     tutor_start_requested = Signal(int, str)
@@ -138,6 +139,7 @@ class MainWindow(QMainWindow):
         self._wire_workers()
         self._wire_ui()
         self._theme = apply_theme(self, saved_theme())
+        self.language_changed.emit(self.output_language())
         self._refresh_notebooks()
         if self._models is not None and warmup:
             # Khởi động model trên luồng hỏi, không trên luồng vẽ cửa sổ.
@@ -173,6 +175,15 @@ class MainWindow(QMainWindow):
         self.delete_doc_btn = QPushButton("Xoá tài liệu đã chọn")
         self.delete_doc_btn.setObjectName("Danger")
         self.delete_doc_btn.setEnabled(False)
+        self.lang_box = QComboBox()
+        self.lang_box.setAccessibleName("Ngôn ngữ tạo nội dung")
+        self.lang_box.setToolTip("Chọn ngôn ngữ cho Tóm tắt, Quiz, Flashcard và Trợ lý")
+        self.lang_box.addItem("Tiếng Việt", "vi")
+        self.lang_box.addItem("Ngôn ngữ gốc tài liệu", "source")
+        saved_lang = QSettings("StudyAssistant", "StudyAssistant").value("output_language", "vi")
+        lang_index = self.lang_box.findData(saved_lang)
+        if lang_index >= 0:
+            self.lang_box.setCurrentIndex(lang_index)
 
         layout = QVBoxLayout(self.sidebar)
         layout.setContentsMargins(SPACE.md, SPACE.md, SPACE.md, SPACE.md)
@@ -195,6 +206,8 @@ class MainWindow(QMainWindow):
         docs_layout.addWidget(self.documents, 1)
         docs_layout.addStretch(0)
         layout.addWidget(docs_area, 1)
+        layout.addWidget(_section("Ngôn ngữ tạo nội dung"))
+        layout.addWidget(self.lang_box)
         layout.addWidget(self.delete_doc_btn)
 
     def _build_views(self) -> None:
@@ -392,6 +405,8 @@ class MainWindow(QMainWindow):
             self.ask_worker.quiz_ready.connect(self._on_quiz)
             self.ask_worker.cards_ready.connect(self._on_cards)
             self.ask_worker.study_progress.connect(self._on_study_progress)
+        if hasattr(self.ask_worker, "set_language"):
+            self.language_changed.connect(self.ask_worker.set_language)
         if hasattr(self.ask_worker, "tutor_ready"):
             self.tutor_start_requested.connect(self.ask_worker.tutor_start)
             self.tutor_answer_requested.connect(self.ask_worker.tutor_answer)
@@ -425,6 +440,7 @@ class MainWindow(QMainWindow):
         self.panel_btn.toggled.connect(self.right_panel.setVisible)
         self.question.returnPressed.connect(self._ask)
         self.notebook_box.currentIndexChanged.connect(self._refresh_documents)
+        self.lang_box.currentIndexChanged.connect(self._on_language_changed)
         self.citations.itemClicked.connect(self._open_citation)
         self.chat.citation_clicked.connect(self._open_citation_by_marker)
         for index, button in enumerate(self.suggest_buttons):
@@ -474,6 +490,14 @@ class MainWindow(QMainWindow):
                 self._show_tutor_source()   # vẽ lại danh sách đã đổ nguồn chat vào panel phải
 
     # ---------- Hành động của người dùng ----------
+    def output_language(self) -> str:
+        return str(self.lang_box.currentData() or "vi")
+
+    def _on_language_changed(self) -> None:
+        lang = self.output_language()
+        QSettings("StudyAssistant", "StudyAssistant").setValue("output_language", lang)
+        self.language_changed.emit(lang)
+
     def current_notebook(self) -> int | None:
         return self.notebook_box.currentData()
 

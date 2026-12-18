@@ -18,9 +18,10 @@ from study_assistant.study.brief import extract_json_object
 MAX_CHUNK_CHARS = 1500   # phần đầu mỗi đoạn đưa cho model
 MIN_CHUNK_CHARS = 60     # đoạn quá ngắn (tiêu đề, số trang) không đáng hỏi
 ATTEMPTS_PER_ITEM = 3    # trần số lần gọi model = 3N + 2 (còn dừng sớm khi tài liệu cạn ý)
+LANGUAGES = ("vi", "source")
 
-# Ngữ pháp GBNF: khóa theo đúng thứ tự citation, question, choices, answer, explanation.
-# citation đứng đầu để model chép một cụm có thật trong đoạn rồi mới đặt câu hỏi quanh nó.
+# Ngữ pháp GBNF: đặt question/front/back TRƯỚC citation để đoạn trích tiếng Anh không kéo model
+# trôi sang tiếng Anh khi đang chọn chế độ tiếng Việt.
 # {1,N} giới hạn độ dài chuỗi, tránh model lặp vô hạn.
 _COMMON = r"""
 ws ::= [ \n]{0,2}
@@ -30,16 +31,30 @@ choices ::= "[" ws short "," ws short "," ws short "," ws short ws "]"
 """
 
 QUIZ_GBNF = (
-    r'root ::= "{" ws "\"citation\"" ws ":" ws long "," ws "\"question\"" ws ":" ws long "," ws '
+    r'root ::= "{" ws "\"question\"" ws ":" ws long "," ws '
     r'"\"choices\"" ws ":" ws choices "," ws "\"answer\"" ws ":" ws [0-3] "," ws '
-    r'"\"explanation\"" ws ":" ws long ws "}"' + _COMMON
+    r'"\"explanation\"" ws ":" ws long "," ws "\"citation\"" ws ":" ws long ws "}"' + _COMMON
 )
 CARD_GBNF = (
-    r'root ::= "{" ws "\"citation\"" ws ":" ws long "," ws "\"front\"" ws ":" ws short "," ws '
-    r'"\"back\"" ws ":" ws long ws "}"' + _COMMON
+    r'root ::= "{" ws "\"front\"" ws ":" ws short "," ws '
+    r'"\"back\"" ws ":" ws long "," ws "\"citation\"" ws ":" ws long ws "}"' + _COMMON
 )
 
 _SYSTEM = "Bạn chỉ trả về một đối tượng JSON, không markdown, không giải thích."
+_VI_CHARS = re.compile(
+    r"[áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]",
+    re.IGNORECASE,
+)
+_EN_WORDS = {
+    "the", "is", "are", "what", "which", "how", "that", "with", "from", "this",
+    "for", "and", "to", "of", "in", "allows", "used", "can", "will", "let", "us",
+}
+_CHOICE_LETTER_NOTE = re.compile(
+    r"(?:(?:do\s*đó|vì\s*vậy)[,\s]*)?(?:đáp\s*án|câu\s*trả\s*lời)\s*đúng\s*là\s*[A-Da-d]"
+    r"(?:\s*(?:vì|do)\b|\s*[.,:;])?"
+    r"|(?:therefore[,\s]*)?(?:the\s+)?correct\s+answer\s+is\s+[A-Da-d]\.?",
+    re.IGNORECASE,
+)
 
 
 # Chữ mẫu trong prompt. Model nhỏ hay chép y nguyên khuôn mẫu thay vì viết câu thật
@@ -69,7 +84,24 @@ def grounded(citation: str, chunks: list[str]) -> bool:
     return any(needle in chunk.casefold() for chunk in chunks)
 
 
-def _quiz_item(item, chunks: list[str]) -> dict | None:
+def clean_explanation(text: str) -> str:
+    """Bỏ cụm 'đáp án đúng là B' vì app sẽ xáo vị trí 4 lựa chọn."""
+    cleaned = _CHOICE_LETTER_NOTE.sub("", str(text)).strip()
+    cleaned = " ".join(cleaned.split()).strip(" ,;")
+    return cleaned or str(text).strip()
+
+
+def matches_language(text: str, lang: str = "vi") -> bool:
+    """Ở chế độ tiếng Việt, loại các câu dài bị trôi hoàn toàn sang tiếng Anh."""
+    if lang != "vi":
+        return True
+    if _VI_CHARS.search(text):
+        return True
+    words = [w.casefold() for w in re.findall(r"[A-Za-z]+", text)]
+    return not (len(words) >= 6 and sum(1 for w in words if w in _EN_WORDS) >= 2)
+
+
+def _quiz_item(item, chunks: list[str], lang: str = "vi") -> dict | None:
     if not isinstance(item, dict):
         return None
     question = item.get("question")
@@ -91,18 +123,20 @@ def _quiz_item(item, chunks: list[str]) -> dict | None:
         return None
     if placeholder(question) or any(placeholder(choice) for choice in choices):
         return None
+    if not matches_language(question, lang):
+        return None
     if len({choice.strip().casefold() for choice in choices}) != 4:
         return None  # bốn lựa chọn phải khác nhau
     return {
         "question": question.strip(),
         "choices": [strip_label(choice) for choice in choices],
         "answer": answer,
-        "explanation": explanation.strip(),
+        "explanation": clean_explanation(explanation),
         "citation": " ".join(citation.split()),
     }
 
 
-def _card_item(item, chunks: list[str]) -> dict | None:
+def _card_item(item, chunks: list[str], lang: str = "vi") -> dict | None:
     if not isinstance(item, dict):
         return None
     front = item.get("front")
@@ -115,6 +149,8 @@ def _card_item(item, chunks: list[str]) -> dict | None:
     if not isinstance(citation, str) or not grounded(citation, chunks):
         return None
     if placeholder(front) or placeholder(back):
+        return None
+    if not matches_language(back, lang):
         return None
     return {
         "front": front.strip(),
@@ -135,10 +171,10 @@ def _items_of(raw: str, list_key: str) -> list:
     return [data]
 
 
-def parse_quiz(raw: str, chunks: list[str], n: int) -> list[dict] | None:
+def parse_quiz(raw: str, chunks: list[str], n: int, lang: str = "vi") -> list[dict] | None:
     kept = []
     for item in _items_of(raw, "items"):
-        parsed = _quiz_item(item, chunks)
+        parsed = _quiz_item(item, chunks, lang=lang)
         if parsed is not None:
             kept.append(parsed)
         if len(kept) >= n:
@@ -146,10 +182,10 @@ def parse_quiz(raw: str, chunks: list[str], n: int) -> list[dict] | None:
     return kept or None
 
 
-def parse_cards(raw: str, chunks: list[str], n: int) -> list[dict] | None:
+def parse_cards(raw: str, chunks: list[str], n: int, lang: str = "vi") -> list[dict] | None:
     kept = []
     for item in _items_of(raw, "cards"):
-        parsed = _card_item(item, chunks)
+        parsed = _card_item(item, chunks, lang=lang)
         if parsed is not None:
             kept.append(parsed)
         if len(kept) >= n:
@@ -205,7 +241,7 @@ def sentences_of(chunk: str, min_chars: int = 30) -> list[str]:
 
 def _generate(chunks: list[str], n: int, complete, make_prompt, grammar: str, parse,
               key_of, stop: Callable[[], bool] | None, progress, stats: dict | None,
-              post=lambda item: item) -> list[dict] | None:
+              post=lambda item: item, lang: str = "vi") -> list[dict] | None:
     usable = [text for text in chunks if len(text.strip()) >= MIN_CHUNK_CHARS] or list(chunks)
     if not usable or n < 1:
         return None
@@ -228,10 +264,10 @@ def _generate(chunks: list[str], n: int, complete, make_prompt, grammar: str, pa
             options = sentences_of(chunk)
             focus = options[(seen - 1) % len(options)] if options else ""
         avoid = [key_of(item) for item in kept]
-        raw = complete(make_prompt(chunk, avoid, focus), grammar=grammar)
+        raw = complete(make_prompt(chunk, avoid, focus, lang=lang), grammar=grammar)
         attempts += 1
         added = False
-        for item in (parse(raw, [chunk], 1) or []):
+        for item in (parse(raw, [chunk], 1, lang=lang) or []):
             if any(similar(key_of(item), old) for old in avoid):
                 continue
             kept.append(post(item))
@@ -247,15 +283,16 @@ def _generate(chunks: list[str], n: int, complete, make_prompt, grammar: str, pa
 
 
 def build_quiz(chunks: list[str], n: int, complete, stop=None, progress=None,
-               stats: dict | None = None) -> list[dict] | None:
+               stats: dict | None = None, lang: str = "vi") -> list[dict] | None:
     return _generate(chunks, n, complete, _quiz_prompt, QUIZ_GBNF, parse_quiz,
-                     lambda item: item["question"], stop, progress, stats, post=shuffle_choices)
+                     lambda item: item["question"], stop, progress, stats,
+                     post=shuffle_choices, lang=lang)
 
 
 def build_cards(chunks: list[str], n: int, complete, stop=None, progress=None,
-                stats: dict | None = None) -> list[dict] | None:
+                stats: dict | None = None, lang: str = "vi") -> list[dict] | None:
     return _generate(chunks, n, complete, _cards_prompt, CARD_GBNF, parse_cards,
-                     lambda item: item["front"], stop, progress, stats)
+                     lambda item: item["front"], stop, progress, stats, lang=lang)
 
 
 def _avoid_text(avoid: list[str]) -> str:
@@ -268,24 +305,34 @@ def _focus_text(focus: str) -> str:
     return f"\nHãy hỏi về ý của câu này trong đoạn: {focus[:300]}" if focus else ""
 
 
-def _quiz_prompt(chunk: str, avoid: list[str], focus: str = "") -> str:
+def _lang_instruction(lang: str) -> str:
+    if lang == "source":
+        return (
+            "bằng đúng ngôn ngữ gốc của đoạn tài liệu trên (không dịch sang ngôn ngữ khác)"
+        )
+    return "bằng tiếng Việt (giữ nguyên tên nút/thuật ngữ chuyên ngành gốc nếu tài liệu là tiếng Anh)"
+
+
+def _quiz_prompt(chunk: str, avoid: list[str], focus: str = "", lang: str = "vi") -> str:
     user = (
         f"Đoạn tài liệu:\n{chunk[:MAX_CHUNK_CHARS]}\n\n"
-        "Viết MỘT câu hỏi trắc nghiệm về một ý trong đoạn trên, bằng tiếng Việt. "
-        "JSON gồm: citation (cụm chép NGUYÊN VĂN từ đoạn, ít nhất 8 ký tự, là căn cứ của câu hỏi), "
-        "question, choices (đúng 4 lựa chọn khác nhau, không đánh A B C D), answer (số 0 đến 3, vị trí của lựa chọn "
-        "đúng), explanation (vì sao đúng, theo đoạn). Chỉ dùng nội dung trong đoạn."
+        f"Viết MỘT câu hỏi trắc nghiệm về một ý trong đoạn trên, {_lang_instruction(lang)}. "
+        "JSON gồm: question, choices (đúng 4 lựa chọn khác nhau, không đánh A B C D), "
+        "answer (số 0 đến 3, vị trí của lựa chọn đúng), explanation (giải thích ngắn theo đoạn, "
+        "KHÔNG viết chữ cái A/B/C/D), citation (cụm chép NGUYÊN VĂN từ đoạn, ít nhất 8 ký tự). "
+        "Chỉ dùng nội dung trong đoạn."
         + _focus_text(focus) + _avoid_text(avoid)
     )
     return chatml(_SYSTEM, user)
 
 
-def _cards_prompt(chunk: str, avoid: list[str], focus: str = "") -> str:
+def _cards_prompt(chunk: str, avoid: list[str], focus: str = "", lang: str = "vi") -> str:
     user = (
         f"Đoạn tài liệu:\n{chunk[:MAX_CHUNK_CHARS]}\n\n"
-        "Viết MỘT thẻ ghi nhớ về một thuật ngữ hoặc khái niệm trong đoạn trên, bằng tiếng Việt. "
-        "JSON gồm: citation (cụm chép NGUYÊN VĂN từ đoạn, ít nhất 8 ký tự), front (thuật ngữ), "
-        "back (nghĩa ngắn theo đoạn). Chỉ dùng nội dung trong đoạn."
+        "Viết MỘT thẻ ghi nhớ về một thuật ngữ hoặc khái niệm trong đoạn trên, "
+        f"{_lang_instruction(lang)}. "
+        "JSON gồm: front (thuật ngữ), back (nghĩa ngắn theo đoạn), "
+        "citation (cụm chép NGUYÊN VĂN từ đoạn, ít nhất 8 ký tự). Chỉ dùng nội dung trong đoạn."
         + _focus_text(focus) + _avoid_text(avoid)
     )
     return chatml(_SYSTEM, user)

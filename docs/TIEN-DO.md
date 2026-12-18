@@ -30,6 +30,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - D2 (Bước 2/Giai đoạn 1, `18/12/2026`, nhánh `wip/phase1-fixes`): Sửa trang Tóm tắt (thêm `BRIEF_GBNF`, bỏ chữ mẫu trong prompt, lọc placeholder + tiền tố `Câu hỏi 1:`, rải đều chunk toàn tài liệu, tự làm mới cache hỏng, thêm nút `Viết lại tóm tắt`). Bộ test `not model` trên Windows 11: **181 passed, 5 deselected in 37.79 s**; `ruff check .` sạch.
 - D3 (Bước 3/Giai đoạn 1, `18/12/2026`, nhánh `wip/phase1-fixes`): Sửa trích dẫn sống (`WrappingList` nhận click, liên kết `[k]` trong `ChatView`, đánh số `[k]` ở panel Nguồn, `highlight_copy_range` trên `page_start..page_end`, nguồn dự phòng khi LLM quên `[k]`). Bộ test `not model` trên Windows 11: **186 passed, 5 deselected in 37.06 s**; `ruff check .` sạch.
 - D4 (Bước 4/Giai đoạn 2, `18/12/2026`, nhánh `wip/phase2-quality`): Làm sạch tiêu đề PDF lặp (`clean_pdf_line`), hỗ trợ tiêu đề tiếng Anh + giảm chunk (`300`/`50`), cổng bằng chứng kép (BM25 + dense), xử lý câu hỏi tổng quan/mục lục, hạ `PRESENCE_PENALTY = 0.4`. Bộ test `not model` trên Windows 11: **190 passed, 5 deselected in 42.95 s**; `ruff check src tests scripts` sạch.
+- D5 (Bước 5/Giai đoạn 2, `18/12/2026`, nhánh `wip/phase2-quality`): Thêm bộ chọn ngôn ngữ chung (`Tiếng Việt` / `Ngôn ngữ gốc tài liệu`), đảo thứ tự `QUIZ_GBNF`/`CARD_GBNF` chống trôi ngôn ngữ, lọc `matches_language`, và xóa chữ cái A/B/C/D trong `clean_explanation`. Bộ test `not model` trên Windows 11: **194 passed, 5 deselected in 39.15 s**; `ruff check src tests scripts` sạch.
 
 ## Đang làm
 

@@ -19,6 +19,11 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+# Console Windows mặc định cp1252 không in được tiếng Việt; luôn in UTF-8.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 from fake_tutor_llm import FakeTutorLLM, seed_document
 from PySide6.QtCore import Signal, Slot
 from PySide6.QtWidgets import QApplication

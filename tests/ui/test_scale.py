@@ -30,11 +30,13 @@ def test_qss_font_sizes_use_points_not_pixels():
 
 @pytest.mark.parametrize("scale", ["1.25", "1.5"])
 def test_window_at_windows_scale_factors(scale, tmp_path):
-    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_SCALE_FACTOR": scale}
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_SCALE_FACTOR": scale,
+           "PYTHONIOENCODING": "cp1252"}
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "ui_scale_shots.py"), "--tag", scale,
          "--out", str(tmp_path)],
-        env=env, capture_output=True, text=True, timeout=180, check=False,
+        env=env, capture_output=True, encoding="utf-8", errors="replace",
+        timeout=180, check=False,
     )
     assert result.returncode == 0, result.stderr[-2000:]
     report = json.loads(result.stdout.strip().splitlines()[-1])

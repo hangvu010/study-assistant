@@ -15,6 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+# Console Windows mặc định cp1252 không in được tiếng Việt; luôn in UTF-8.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QToolButton
 
@@ -77,6 +82,17 @@ def main() -> int:
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    # Plugin offscreen của Qt trên Windows không tự tìm C:\Windows\Fonts, nên rơi về font giả
+    # rộng bất thường (13 px/ký tự) làm đo sai độ rộng nút. Chỉ định thư mục font hệ thống để đo
+    # đúng với Segoe UI thật.
+    if (
+        sys.platform == "win32"
+        and os.environ.get("QT_QPA_PLATFORM") == "offscreen"
+        and not os.environ.get("QT_QPA_FONTDIR")
+    ):
+        fonts_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+        if fonts_dir.is_dir():
+            os.environ["QT_QPA_FONTDIR"] = str(fonts_dir)
     configure_high_dpi()
     _app = QApplication(sys.argv)
     from study_assistant.ui.main_window import MainWindow

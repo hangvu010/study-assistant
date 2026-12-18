@@ -4,6 +4,15 @@
 
 ## [Chưa phát hành]
 
+### 18/12/2026: sửa lỗi console Windows cp1252 và font offscreen
+
+1. **In UTF-8 trên console Windows (`cp1252`).** Đặt `reconfigure(encoding="utf-8", errors="replace")` cho `sys.stdout` và `sys.stderr` trong 7 script (`scripts/ui_scale_shots.py`, `scripts/tutor_shots.py`, `scripts/tutor_c3_shots.py`, `scripts/tutor_c3_ui_shots.py`, `scripts/bench_tutor.py`, `scripts/bench_study.py`, `scripts/ui_smoke.py`). Cập nhật `tests/ui/test_scale.py` ép `"PYTHONIOENCODING": "cp1252"` để luôn kiểm tra trường hợp này và đọc output bằng `encoding="utf-8", errors="replace"`.
+2. **Nạp thư mục font Windows khi chạy Qt offscreen.** Plugin `offscreen` trên Windows không tự tìm `C:\Windows\Fonts`, làm Qt rơi về font giả rộng 13 px/ký tự khiến `test_scale.py` báo `clipped` giả ở nút `Xoá tài liệu đã chọn` và mũi tên `QTabBar`. `scripts/ui_scale_shots.py` tự đặt `QT_QPA_FONTDIR` tới thư mục `Fonts` của Windows khi chưa có.
+
+Kết quả đo trên Windows 11 (`18/12/2026`, nhánh `wip/phase1-fixes`):
+- `pytest tests/ui/test_scale.py -q`: **4 passed in 18.65 s** (`1.25` và `1.5`, `clipped == []`).
+- `pytest -m "not model" -q`: **174 passed, 5 deselected in 38.01 s**; `ruff check .`: sạch.
+
 ### 08/12/2026: sửa hạn chế chế độ trợ lý (C3)
 
 Sửa năm hạn chế còn lại của C2, cộng một mục điều tra vì sao bộ test đầy đủ chậm đi. Chi tiết hành vi mới ở `docs/14-hoc-cung-tro-ly.md`.

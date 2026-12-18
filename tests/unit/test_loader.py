@@ -30,3 +30,17 @@ def test_short_documents_keep_repeated_lines():
     # Chỉ 2 trang thì không đủ căn cứ để coi dòng lặp là header -> giữ nguyên.
     pages = [Page(1, "Tiêu đề\n\nNội dung một"), Page(2, "Tiêu đề\n\nNội dung hai")]
     assert normalize_pages(pages)[0].text.startswith("Tiêu đề")
+
+
+def test_clean_duplicated_pdf_heading():
+    from study_assistant.ingest.loaders.pdf import clean_pdf_line
+
+    assert (
+        clean_pdf_line(
+            "Step 3 − Adding Exceptions to Calendar Step 3 − Adding Exceptions to Calendar"
+        )
+        == "Step 3 − Adding Exceptions to Calendar"
+    )
+    assert clean_pdf_line("Part Part 1: 1: MS Project UI MS Project UI") == "Part 1: MS Project UI"
+    normal = "Ngăn xếp hoạt động theo nguyên tắc vào sau ra trước."
+    assert clean_pdf_line(normal) == normal

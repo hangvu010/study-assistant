@@ -29,6 +29,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - D1 (Bước 1/Giai đoạn 1, `18/12/2026`, nhánh `wip/phase1-fixes`): Sửa lỗi in UTF-8 trên console Windows (`cp1252`) ở 7 script và nạp `QT_QPA_FONTDIR` khi chạy Qt `offscreen` trên Windows. Bộ test `not model` trên Windows 11: **174 passed, 5 deselected in 38.01 s** (gồm `tests/ui/test_scale.py`: 4 passed); `ruff check .` sạch.
 - D2 (Bước 2/Giai đoạn 1, `18/12/2026`, nhánh `wip/phase1-fixes`): Sửa trang Tóm tắt (thêm `BRIEF_GBNF`, bỏ chữ mẫu trong prompt, lọc placeholder + tiền tố `Câu hỏi 1:`, rải đều chunk toàn tài liệu, tự làm mới cache hỏng, thêm nút `Viết lại tóm tắt`). Bộ test `not model` trên Windows 11: **181 passed, 5 deselected in 37.79 s**; `ruff check .` sạch.
 - D3 (Bước 3/Giai đoạn 1, `18/12/2026`, nhánh `wip/phase1-fixes`): Sửa trích dẫn sống (`WrappingList` nhận click, liên kết `[k]` trong `ChatView`, đánh số `[k]` ở panel Nguồn, `highlight_copy_range` trên `page_start..page_end`, nguồn dự phòng khi LLM quên `[k]`). Bộ test `not model` trên Windows 11: **186 passed, 5 deselected in 37.06 s**; `ruff check .` sạch.
+- D4 (Bước 4/Giai đoạn 2, `18/12/2026`, nhánh `wip/phase2-quality`): Làm sạch tiêu đề PDF lặp (`clean_pdf_line`), hỗ trợ tiêu đề tiếng Anh + giảm chunk (`300`/`50`), cổng bằng chứng kép (BM25 + dense), xử lý câu hỏi tổng quan/mục lục, hạ `PRESENCE_PENALTY = 0.4`. Bộ test `not model` trên Windows 11: **190 passed, 5 deselected in 42.95 s**; `ruff check src tests scripts` sạch.
 
 ## Đang làm
 

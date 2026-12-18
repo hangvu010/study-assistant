@@ -78,6 +78,22 @@ def test_heading_detection():
     assert not is_heading("Tìm kiếm nhị phân là thuật toán tìm một giá trị trong mảng.")
 
 
+def test_english_headings_start_new_chunk():
+    assert is_heading("Part 1: MS Project UI")
+    assert is_heading("Step 3 − Adding Exceptions to Calendar")
+    assert is_heading("Chapter 2. Scheduling")
+    body = " ".join(["This is a sample English sentence with ten words total."] * 8)  # 80 từ
+    pages = [
+        Page(
+            1,
+            f"Part 1: MS Project UI\n\n{body}\n\nStep 3 − Adding Exceptions to Calendar\n\n{body}",
+        )
+    ]
+    chunks = chunk_pages(pages, word_counter, size=400, overlap=20)
+    assert len(chunks) == 2
+    assert chunks[1].text.startswith("Step 3 − Adding Exceptions to Calendar")
+
+
 @pytest.mark.skipif(not HAS_E5, reason="chưa tải tokenizer e5 (scripts/download_models.py)")
 def test_real_tokenizer_never_exceeds_512_with_prefix(sample_pdf):
     from study_assistant.ingest.loaders.pdf import load_pdf

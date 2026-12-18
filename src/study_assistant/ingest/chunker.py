@@ -21,9 +21,13 @@ from dataclasses import dataclass
 from study_assistant import config
 from study_assistant.core.types import Chunk, Page
 
-# Tiêu đề: "Chương 2 ...", "Bài 3", "1. Giới thiệu", "2.3 Quicksort"
-HEADING_RE = re.compile(r"^(chương|phần|bài|mục)\s+\w+|^\d+(\.\d+)*\.?\s+\S", re.IGNORECASE)
-MIN_SECTION_TOKENS = 100  # đoạn đang có ít hơn số này thì không cắt khi gặp tiêu đề (tránh chunk vụn)
+# Tiêu đề: tiếng Việt ("Chương 2", "Bài 3") và tiếng Anh ("Part 1", "Step 3", "Chapter 2").
+HEADING_RE = re.compile(
+    r"^(chương|phần|bài|mục|chapter|part|section|step|unit|module|lesson|topic)\s+\w+"
+    r"|^\d+(\.\d+)*\.?\s+\S",
+    re.IGNORECASE,
+)
+MIN_SECTION_TOKENS = 60  # đoạn đang có ít hơn số này thì không cắt khi gặp tiêu đề (tránh chunk vụn)
 
 
 @dataclass

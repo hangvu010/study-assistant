@@ -4,6 +4,15 @@
 
 ## [Chưa phát hành]
 
+### 18/12/2026: làm sạch tiêu đề PDF, chunk tiếng Anh, cổng bằng chứng kép và hỏi tổng quan
+
+1. **Làm sạch tiêu đề PDF lặp (`ingest/loaders/pdf.py`).** Thêm `clean_pdf_line` rút gọn tiêu đề lặp do font in đậm giả (ví dụ `"Part Part 1: 1: MS Project UI MS Project UI"` → `"Part 1: MS Project UI"`) và loại dòng trùng liền kề.
+2. **Chia đoạn tài liệu tiếng Anh gọn hơn (`ingest/chunker.py`, `config.py`).** Mở rộng `HEADING_RE` nhận `chapter`, `part`, `section`, `step`, `unit`, `module`, `lesson`, `topic`; hạ `MIN_SECTION_TOKENS = 60`, `CHUNK_TOKENS = 300`, `CHUNK_OVERLAP = 50`.
+3. **Cổng bằng chứng kép & câu hỏi tổng quan (`retrieval/pipeline.py`, `config.py`, `llm/prompts.py`).** Hạ `MIN_DENSE_SCORE = 0.75`, thêm `MIN_DENSE_WITH_BM25 = 0.68` + `MIN_BM25_SCORE = 1.5` để không từ chối oan khi có từ khóa rõ; thêm `is_overview_question` + `_overview_sources` lấy đoạn rải đều notebook cho câu hỏi tổng quan/mục lục; hạ `PRESENCE_PENALTY = 0.4` và dặn `SYSTEM_PROMPT` giữ nguyên tên nút/menu trong nguồn.
+
+Kết quả đo trên Windows 11 (`18/12/2026`, nhánh `wip/phase2-quality`):
+- `pytest -m "not model" -q`: **190 passed, 5 deselected in 42.95 s**; `ruff check src tests scripts`: sạch.
+
 ### 18/12/2026: sửa trích dẫn sống, panel Nguồn và tô vàng PDF theo khoảng trang
 
 1. **Sửa lỗi nuốt click chuột ở `WrappingList` (`ui/wrapping.py`).** Bỏ `TextSelectableByMouse` trên `QLabel` con và bật `WA_TransparentForMouseEvents` để click chuột vào bất kỳ chỗ nào trên dòng nguồn/tài liệu đi thẳng tới `QListWidget`; thêm `showEvent` để căn lại kích thước dòng khi panel hiện ra.

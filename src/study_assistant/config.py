@@ -17,8 +17,8 @@ LLM_PATH = MODELS_DIR / "llm" / "Qwen3-1.7B-Q4_K_M.gguf"
 EMBEDDING_DIR = MODELS_DIR / "embedding" / "multilingual-e5-small"
 
 # --- Chia đoạn (chunk) ---
-CHUNK_TOKENS = 450      # mục tiêu mỗi đoạn; e5-small chỉ đọc tối đa 512 token
-CHUNK_OVERLAP = 60      # lặp lại ~60 token cuối đoạn trước để không cắt đôi một ý
+CHUNK_TOKENS = 300      # mục tiêu mỗi đoạn; gọn để mỗi đoạn tập trung một ý và dễ khớp trang
+CHUNK_OVERLAP = 50      # lặp lại ~50 token cuối đoạn trước để không cắt đôi một ý
 
 # --- Tìm kiếm ---
 TOP_K_EACH = 10         # lấy 10 kết quả từ BM25 và 10 từ FAISS
@@ -28,7 +28,10 @@ CONTEXT_BUDGET = 2400   # tối đa 2400 token Qwen cho phần ngữ cảnh
 # Ngưỡng bằng chứng: nếu đoạn giống nhất có độ tương đồng cosine thấp hơn số này
 # thì coi như tài liệu không nói gì về câu hỏi -> từ chối, không gọi LLM.
 # Số này được chọn bằng cách đo trên tài liệu mẫu (xem CHANGELOG), không phải đoán.
-MIN_DENSE_SCORE = float(os.environ.get("SA_MIN_DENSE_SCORE", "0.80"))
+MIN_DENSE_SCORE = float(os.environ.get("SA_MIN_DENSE_SCORE", "0.75"))
+# Nếu BM25 khớp từ khóa tốt thì nới ngưỡng vector để không từ chối oan (ví dụ hỏi Việt–Anh).
+MIN_DENSE_WITH_BM25 = float(os.environ.get("SA_MIN_DENSE_WITH_BM25", "0.68"))
+MIN_BM25_SCORE = float(os.environ.get("SA_MIN_BM25_SCORE", "1.5"))
 
 # --- LLM ---
 N_CTX = 4096
@@ -37,7 +40,7 @@ N_GPU_LAYERS = int(os.environ.get("SA_N_GPU_LAYERS", "-1"))
 TEMPERATURE = 0.4
 TOP_P = 0.8
 TOP_K = 20
-PRESENCE_PENALTY = 1.5
+PRESENCE_PENALTY = 0.4
 MAX_ANSWER_TOKENS = 768
 
 REFUSAL_TEXT = "Không tìm thấy thông tin này trong tài liệu của notebook."

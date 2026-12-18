@@ -90,3 +90,99 @@ def test_pipeline_falls_back_to_retrieved_sources_when_llm_omits_markers(conn, t
     assert ans.citations[0].chunk_id == cid
     assert ans.stats.get("fallback_citations") is True
     assert ans.stats.get("warning") == "Câu trả lời chưa được dẫn nguồn."
+
+
+def test_pipeline_accepts_strong_bm25_when_dense_is_moderate(conn, tmp_path):
+    from contextlib import nullcontext
+
+    from study_assistant.core.types import Hit
+    from study_assistant.retrieval.pipeline import RAGPipeline
+    from study_assistant.storage import db
+
+    class _FakeLLM:
+        def count_tokens(self, text: str) -> int:
+            return len(text.split())
+
+        def generate(self, prompt: str, on_token=None, cancel=None):
+            return "Click Change Working Time [1].", {"total_ms": 12}
+
+    class _FakeModels:
+        def hold(self):
+            return nullcontext()
+
+        def get_llm(self):
+            return _FakeLLM()
+
+    nb = db.create_notebook(conn, "MS Project")
+    doc = db.add_document(conn, nb, "Tutorial", "tut.pdf", "sha1", 2, "pdf")
+    cid = conn.execute(
+        "INSERT INTO chunks(notebook_id, document_id, ord, text, text_seg, page_start, page_end, n_tokens)"
+        " VALUES (?, ?, 0, 'Click Change Working Time to add exceptions.', 'click', 4, 4, 8)",
+        (nb, doc),
+    ).lastrowid
+    conn.commit()
+
+    pipeline = RAGPipeline(conn, _FakeModels(), faiss_dir=tmp_path, min_dense_score=0.75)
+    pipeline.retrieve = lambda _nb, _q: (
+        [Hit(cid, 0.03, 1)],
+        [Hit(cid, 3.0, 1)],
+        [Hit(cid, 0.71, 1)],
+    )
+    ans = pipeline.ask(nb, "Làm sao thêm ngoại lệ vào lịch?")
+    assert not ans.refused
+    assert len(ans.citations) == 1
+    assert ans.citations[0].chunk_id == cid
+
+
+def test_pipeline_handles_overview_question_without_refusal(conn, tmp_path):
+    from contextlib import nullcontext
+
+    from study_assistant.core.types import Hit
+    from study_assistant.retrieval.pipeline import RAGPipeline
+    from study_assistant.storage import db
+
+    class _FakeLLM:
+        def __init__(self):
+            self.prompts = []
+
+        def count_tokens(self, text: str) -> int:
+            return len(text.split())
+
+        def generate(self, prompt: str, on_token=None, cancel=None):
+            self.prompts.append(prompt)
+            return "Tài liệu gồm các phần mở đầu và lập lịch [1].", {"total_ms": 15}
+
+    llm = _FakeLLM()
+
+    class _FakeModels:
+        def hold(self):
+            return nullcontext()
+
+        def get_llm(self):
+            return llm
+
+    nb = db.create_notebook(conn, "MS Project")
+    doc = db.add_document(conn, nb, "Tutorial", "tut.pdf", "sha2", 5, "pdf")
+    cids = []
+    for i in range(6):
+        cids.append(
+            conn.execute(
+                "INSERT INTO chunks(notebook_id, document_id, ord, text, text_seg,"
+                " page_start, page_end, n_tokens)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 8)",
+                (nb, doc, i, f"Part {i + 1}: nội dung phần {i + 1}.", f"part_{i}", i + 1, i + 1),
+            ).lastrowid
+        )
+    conn.commit()
+
+    pipeline = RAGPipeline(conn, _FakeModels(), faiss_dir=tmp_path)
+    pipeline.retrieve = lambda _nb, _q: (
+        [Hit(cids[0], 0.01, 1)],
+        [],
+        [Hit(cids[0], 0.50, 1)],
+    )
+    ans = pipeline.ask(nb, "chỉ mục")
+    assert not ans.refused
+    assert len(llm.prompts) == 1
+    assert "Part 1:" in llm.prompts[0]
+    assert "Part 6:" in llm.prompts[0]

@@ -14,12 +14,24 @@ from pathlib import Path
 
 from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
-from study_assistant.core.types import Answer, Hit
+from study_assistant.core.types import Answer, Hit, Source
 from study_assistant.index import faiss_store, fts
 from study_assistant.llm import citations, prompts
 from study_assistant.retrieval.context import build_context
 from study_assistant.retrieval.fusion import rrf
 from study_assistant.storage import db
+from study_assistant.study.quiz import spread_order
+
+_OVERVIEW_HINTS = (
+    "mục lục", "chỉ mục", "tổng quan", "tóm tắt tài liệu", "tài liệu này nói về",
+    "nội dung chính", "gồm những phần nào", "có những phần nào",
+    "table of contents", "overview", "what is this document about", "summarize this",
+)
+
+
+def is_overview_question(question: str) -> bool:
+    q = " ".join(question.casefold().split())
+    return any(hint in q for hint in _OVERVIEW_HINTS)
 
 
 class RAGPipeline:
@@ -39,26 +51,57 @@ class RAGPipeline:
         fused = rrf([bm25_hits, dense_hits], top_n=config.TOP_K_EACH)[: config.TOP_K_FINAL]
         return fused, bm25_hits, dense_hits
 
+    def _overview_sources(self, notebook_id: int) -> list[Source]:
+        rows = self.conn.execute(
+            "SELECT id FROM chunks WHERE notebook_id = ? ORDER BY document_id, ord",
+            (notebook_id,),
+        ).fetchall()
+        if not rows:
+            return []
+        ids = [r[0] for r in rows]
+        picked_idx = sorted(spread_order(len(ids), config.TOP_K_FINAL)[: config.TOP_K_FINAL])
+        chosen = [ids[i] for i in picked_idx]
+        found = db.get_sources(self.conn, chosen)
+        return [found[cid] for cid in chosen if cid in found]
+
     def ask(self, notebook_id: int, question: str,
             on_token: Callable[[str], None] | None = None,
             cancel: threading.Event | None = None) -> Answer:
         if cancel is not None and cancel.is_set():
             return Answer("Đã hủy.", stats={"cancelled": True})
         t0 = time.perf_counter()
-        fused, _bm25_hits, dense_hits = self.retrieve(notebook_id, question)
-        retrieval_ms = round((time.perf_counter() - t0) * 1000)
-        best_dense = dense_hits[0].score if dense_hits else 0.0
+        if is_overview_question(question):
+            ranked = self._overview_sources(notebook_id)
+            retrieval_ms = round((time.perf_counter() - t0) * 1000)
+            best_dense = 1.0 if ranked else 0.0
+            if not ranked:
+                answer = Answer(config.REFUSAL_TEXT, refused=True,
+                                stats={"retrieval_ms": retrieval_ms, "best_dense": 0.0,
+                                       "reason": "không có tài liệu"})
+                self._remember(notebook_id, question, answer)
+                return answer
+        else:
+            fused, bm25_hits, dense_hits = self.retrieve(notebook_id, question)
+            retrieval_ms = round((time.perf_counter() - t0) * 1000)
+            best_dense = dense_hits[0].score if dense_hits else 0.0
+            best_bm25 = bm25_hits[0].score if bm25_hits else 0.0
 
-        # Lớp từ chối 1: không có đoạn nào đủ giống câu hỏi -> không hỏi LLM (tránh bịa).
-        if not fused or best_dense < self.min_dense_score:
-            answer = Answer(config.REFUSAL_TEXT, refused=True,
-                            stats={"retrieval_ms": retrieval_ms, "best_dense": round(best_dense, 4),
-                                   "reason": "không đủ bằng chứng"})
-            self._remember(notebook_id, question, answer)
-            return answer
+            # Lớp từ chối 1: kết hợp cả điểm vector lẫn BM25 để không từ chối oan khi có từ khóa.
+            dense_ok = best_dense >= self.min_dense_score
+            bm25_ok = (
+                best_bm25 >= config.MIN_BM25_SCORE
+                and best_dense >= config.MIN_DENSE_WITH_BM25
+            )
+            if not fused or (not dense_ok and not bm25_ok):
+                answer = Answer(config.REFUSAL_TEXT, refused=True,
+                                stats={"retrieval_ms": retrieval_ms, "best_dense": round(best_dense, 4),
+                                       "best_bm25": round(best_bm25, 4),
+                                       "reason": "không đủ bằng chứng"})
+                self._remember(notebook_id, question, answer)
+                return answer
 
-        found = db.get_sources(self.conn, [h.chunk_id for h in fused])
-        ranked = [found[h.chunk_id] for h in fused if h.chunk_id in found]
+            found = db.get_sources(self.conn, [h.chunk_id for h in fused])
+            ranked = [found[h.chunk_id] for h in fused if h.chunk_id in found]
         with self.models.hold():
             if cancel is not None and cancel.is_set():
                 return Answer("Đã hủy.", stats={"cancelled": True, "retrieval_ms": retrieval_ms})

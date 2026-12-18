@@ -74,7 +74,10 @@ def test_overlap_does_not_pull_page_start_backward():
 
 def test_heading_detection():
     assert is_heading("Chương 3. Tìm kiếm nhị phân")
+    assert is_heading("1. Mở đầu")
     assert is_heading("2.3 Quicksort")
+    assert not is_heading("45 minutes")
+    assert not is_heading("8 hours (1 workday)")
     assert not is_heading("Tìm kiếm nhị phân là thuật toán tìm một giá trị trong mảng.")
 
 
@@ -82,6 +85,12 @@ def test_english_headings_start_new_chunk():
     assert is_heading("Part 1: MS Project UI")
     assert is_heading("Step 3 − Adding Exceptions to Calendar")
     assert is_heading("Chapter 2. Scheduling")
+    assert is_heading("Method 1 − Inserting a Milestone")
+    assert is_heading("Change Default Time Dimensions")
+    assert is_heading("Change File Properties")
+    assert not is_heading("Abbreviation")
+    assert not is_heading("Value entered")
+    assert not is_heading("Click Project tab → Properties Group → Click Change Working Time.")
     body = " ".join(["This is a sample English sentence with ten words total."] * 8)  # 80 từ
     pages = [
         Page(
@@ -92,6 +101,24 @@ def test_english_headings_start_new_chunk():
     chunks = chunk_pages(pages, word_counter, size=400, overlap=20)
     assert len(chunks) == 2
     assert chunks[1].text.startswith("Step 3 − Adding Exceptions to Calendar")
+
+
+def test_continuation_chunk_keeps_section_breadcrumb_and_token_limit():
+    s1 = "This sentence explains default rules for work resources in the project schedule."
+    s2 = "Another sentence about resource calendar exceptions not being overwritten by project updates."
+    long_body = " ".join([s1, s2] * 6)
+    pages = [
+        Page(
+            5,
+            f"Step 4 − Setting up Resource Calendar\n\n{long_body}",
+        )
+    ]
+    chunks = chunk_pages(pages, word_counter, size=60, overlap=10)
+    assert len(chunks) >= 2
+    assert chunks[0].text.startswith("Step 4 − Setting up Resource Calendar")
+    assert not chunks[0].text.startswith("[Step 4")
+    assert chunks[1].text.startswith("[Step 4 − Setting up Resource Calendar]\n")
+    assert all(c.n_tokens <= 60 for c in chunks)
 
 
 @pytest.mark.skipif(not HAS_E5, reason="chưa tải tokenizer e5 (scripts/download_models.py)")

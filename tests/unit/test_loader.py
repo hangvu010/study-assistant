@@ -41,6 +41,56 @@ def test_clean_duplicated_pdf_heading():
         )
         == "Step 3 − Adding Exceptions to Calendar"
     )
+    assert (
+        clean_pdf_line(
+            "Step 5 − Change Working times for Each Resource Step 5 − Change Working times for Each Resource"
+        )
+        == "Step 5 − Change Working times for Each Resource"
+    )
     assert clean_pdf_line("Part Part 1: 1: MS Project UI MS Project UI") == "Part 1: MS Project UI"
+    assert (
+        clean_pdf_line("Switching Task Switching Task – Manual to Automatic Manual to Automatic")
+        == "Switching Task – Manual to Automatic"
+    )
+    assert clean_pdf_line("Create Summary Create Summary Task Task") == "Create Summary Task"
     normal = "Ngăn xếp hoạt động theo nguyên tắc vào sau ra trước."
     assert clean_pdf_line(normal) == normal
+
+
+def test_extract_block_paragraphs_splits_fake_bold_headings():
+    from study_assistant.ingest.loaders.pdf import extract_block_paragraphs
+
+    raw_step4 = (
+        "Step 4 − Setting up Resource Calendar\n"
+        "Step 4 − Setting up Resource Calendar \n"
+        "Just like you can change a Standard Base Calendar, you can change the work time.\n"
+        "Also remember, Resource Calendar can only be applied to work resources.\n"
+    )
+    assert extract_block_paragraphs(raw_step4) == [
+        "Step 4 − Setting up Resource Calendar",
+        (
+            "Just like you can change a Standard Base Calendar, you can change the work time. "
+            "Also remember, Resource Calendar can only be applied to work resources."
+        ),
+    ]
+
+    raw_dim = (
+        "Change Default Time Dimensions\n"
+        "Change Default Time Dimensions \n"
+        "Click Project tab → Properties Group → Click Change Working Time → Click Options.\n"
+    )
+    assert extract_block_paragraphs(raw_dim) == [
+        "Change Default Time Dimensions",
+        "Click Project tab → Properties Group → Click Change Working Time → Click Options.",
+    ]
+
+    raw_step6 = (
+        " \nStep 6 − Create Non\n"
+        "Step 6 − Create Non-working Days\n"
+        "working Days \n"
+        "• Click Project tab → Properties group → Click Change Working Time.\n"
+    )
+    assert extract_block_paragraphs(raw_step6) == [
+        "Step 6 − Create Non-working Days",
+        "• Click Project tab → Properties group → Click Change Working Time.",
+    ]

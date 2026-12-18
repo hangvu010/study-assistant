@@ -76,7 +76,7 @@ class RAGPipeline:
         allowed = self._allowed_chunk_ids(notebook_id, document_ids)
         if allowed is not None and not allowed:
             return [], [], []
-        bm25_hits = fts.search(
+        bm25_hits, bm25_weight = fts.contextual_search(
             self.conn, notebook_id, question, k=config.TOP_K_EACH, document_ids=document_ids,
         )
         with self.models.hold():
@@ -84,7 +84,19 @@ class RAGPipeline:
         dense_hits = faiss_store.search(
             self.faiss_dir, notebook_id, query_vec, k=config.TOP_K_EACH, allowed_ids=allowed,
         )
-        fused = rrf([bm25_hits, dense_hits], top_n=config.TOP_K_EACH)[: config.TOP_K_FINAL]
+        fused = rrf(
+            [bm25_hits, dense_hits],
+            top_n=config.TOP_K_EACH,
+            weights=[bm25_weight, 1.0],
+        )[: config.TOP_K_FINAL]
+        # Bảo toàn đoạn giống nghĩa #1 của vector nếu RRF lỡ đẩy ra ngoài Top-K.
+        if dense_hits and dense_hits[0].chunk_id not in {h.chunk_id for h in fused}:
+            anchor = Hit(dense_hits[0].chunk_id, dense_hits[0].score, len(fused) + 1)
+            if len(fused) >= config.TOP_K_FINAL:
+                fused[-1] = anchor
+            else:
+                fused.append(anchor)
+            fused = [Hit(h.chunk_id, h.score, rank) for rank, h in enumerate(fused, 1)]
         return fused, bm25_hits, dense_hits
 
     def _overview_sources(

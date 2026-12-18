@@ -53,3 +53,44 @@ def test_deleting_document_removes_from_fts(conn):
     conn.execute("DELETE FROM documents")
     conn.commit()
     assert fts.search(conn, nb, "nhị phân") == []
+
+
+def test_contextual_search_blocks_cross_lingual_boilerplate_noise(conn):
+    # Kho chunk tiếng Anh: 10 đoạn nhắc "MS Project" / "2013" chung chung,
+    # nhưng đoạn chuẩn về Resource Calendar lại đi thẳng vào "For Calendar" và "work resources".
+    texts = [
+        f"MS Project 2013 task section {i} explains general scheduling steps." for i in range(9)
+    ] + [
+        "Step 4 − Setting up Resource Calendar. Resource Calendar can only be applied to work resources. Click For Calendar drop-down box."
+    ]
+    nb, ids = _add(conn, "Tutorial 1 (UI)", texts)
+    res_chunk_id = ids[-1]
+
+    # Câu hỏi tiếng Việt chỉ dính tên nền "MS Project 2013" -> BM25 phải bị tắt để không dìm Dense #1.
+    hits_no_kw, weight_no_kw = fts.contextual_search(
+        conn,
+        nb,
+        "Lịch tài nguyên trong MS Project 2013 áp dụng cho những loại tài nguyên nào?",
+    )
+    assert hits_no_kw == []
+    assert weight_no_kw == 0.0
+
+    # Câu hỏi tiếng Việt có chứa thuật ngữ chuyên biệt hiếm "For Calendar" -> vẫn tìm trúng đoạn đích.
+    hits_with_kw, weight_with_kw = fts.contextual_search(
+        conn,
+        nb,
+        "Hộp chọn For Calendar trong MS Project 2013 dùng để làm gì?",
+    )
+    assert weight_with_kw > 0.0
+    assert [h.chunk_id for h in hits_with_kw] == [res_chunk_id]
+
+
+def test_contextual_search_preserves_same_language_bm25(conn):
+    nb, ids = _add(conn, "A", [
+        "Tài liệu học tập giới thiệu chung về lập trình.",
+        "Thuật toán quicksort chọn chốt để phân hoạch mảng.",
+        "Hàng đợi là cấu trúc FIFO.",
+    ])
+    hits, weight = fts.contextual_search(conn, nb, "Thuật toán quicksort hoạt động thế nào?")
+    assert weight == 1.0
+    assert hits[0].chunk_id == ids[1]

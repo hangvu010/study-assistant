@@ -17,9 +17,41 @@ STOPWORDS = {
 }
 
 
+_VI_DIACRITICS = frozenset(
+    "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩ"
+    "òóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
+)
+
+
+def has_vietnamese_diacritics(token: str) -> bool:
+    """Kiểm tra token có chứa chữ tiếng Việt có dấu (hoặc 'đ') không."""
+    return any(ch in _VI_DIACRITICS for ch in token.casefold())
+
+
 def segment(text: str) -> str:
-    """'Thuật toán sắp xếp' -> 'thuật_toán sắp_xếp' (chữ thường, giữ dấu)."""
-    return word_tokenize(text, format="text").lower()
+    """'Thuật toán sắp xếp' -> 'thuật_toán sắp_xếp' (chữ thường, giữ dấu).
+
+    underthesea đôi khi ghép nhầm cụm từ tiếng Anh (vd 'click_for_calendar'),
+    nên các token thuần ASCII có '_' được tách lại thành từ đơn để FTS5 không bị hụt.
+    """
+    tokens = []
+    for tok in word_tokenize(text, format="text").lower().split():
+        if "_" in tok and tok.isascii():
+            tokens.extend(part for part in tok.split("_") if part)
+        else:
+            tokens.append(tok)
+    return " ".join(tokens)
+
+
+def query_terms(question: str) -> list[str]:
+    """Tách câu hỏi thành danh sách từ khóa sạch (đã bỏ ký tự đặc biệt và stopword)."""
+    words = []
+    for w in segment(question).split():
+        w = re.sub(r"[^\w]", "", w)  # \w = chữ (kể cả có dấu), số và _
+        w = w.strip("_")
+        if w and w not in STOPWORDS and w not in words:
+            words.append(w)
+    return words
 
 
 def to_fts_query(question: str) -> str:
@@ -31,10 +63,4 @@ def to_fts_query(question: str) -> str:
     VÌ SAO dùng OR: đoạn chứa càng nhiều từ của câu hỏi thì điểm BM25 càng cao,
     nhưng thiếu vài từ vẫn tìm thấy.
     """
-    words = []
-    for w in segment(question).split():
-        w = re.sub(r"[^\w]", "", w)  # \w = chữ (kể cả có dấu), số và _
-        w = w.strip("_")
-        if w and w not in STOPWORDS and w not in words:
-            words.append(w)
-    return " OR ".join(f'"{w}"' for w in words)
+    return " OR ".join(f'"{w}"' for w in query_terms(question))

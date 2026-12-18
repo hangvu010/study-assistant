@@ -19,3 +19,16 @@ def test_rrf_top_n_and_empty():
     hits = [Hit(i, 0, i) for i in range(1, 21)]
     assert len(rrf([hits, []], top_n=10)) == 10
     assert rrf([[], []]) == []
+
+
+def test_rrf_respects_weights():
+    bm25 = [Hit(1, 2.0, 1), Hit(2, 1.5, 2)]
+    dense = [Hit(5, 0.9, 1), Hit(1, 0.8, 2)]
+    # Khi tắt hẳn BM25 (trọng số 0.0), chỉ còn thứ hạng của bảng vector (5 đứng đầu).
+    only_dense = rrf([bm25, dense], k=60, weights=[0.0, 1.0])
+    assert [h.chunk_id for h in only_dense] == [5, 1]
+
+    # Khi giảm trọng số BM25 xuống 0.5, item 5 (#1 dense) vẫn nhỉnh hơn hoặc giữ khi bm25 yếu.
+    weighted = rrf([bm25, dense], k=60, weights=[0.5, 1.0])
+    assert weighted[0].chunk_id == 1
+    assert weighted[0].score == pytest.approx(0.5 / 61 + 1.0 / 62)

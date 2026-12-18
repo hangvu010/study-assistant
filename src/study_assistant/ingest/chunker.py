@@ -21,13 +21,18 @@ from dataclasses import dataclass
 from study_assistant import config
 from study_assistant.core.types import Chunk, Page
 
-# Tiêu đề: tiếng Việt ("Chương 2", "Bài 3") và tiếng Anh ("Part 1", "Step 3", "Chapter 2").
+# Tiêu đề: tiếng Việt ("Chương 2", "Bài 3") và tiếng Anh ("Part 1", "Step 3", "Method 1").
+# Nhánh đánh số (vd "1. Mở đầu", "2.3 Quicksort") yêu cầu dấu chấm và chữ cái đầu viết hoa
+# để không bắt nhầm số lượng/đơn vị đo như "45 minutes" hay "8 hours".
 HEADING_RE = re.compile(
-    r"^(chương|phần|bài|mục|chapter|part|section|step|unit|module|lesson|topic)\s+\w+"
-    r"|^\d+(\.\d+)*\.?\s+\S",
-    re.IGNORECASE,
+    r"^(?i:chương|phần|bài|mục|chapter|part|section|step|method|unit|module|lesson|topic)\s+\w+"
+    r"|^(?:\d+\.\d+(?:\.\d+)*\.?|\d+\.)\s+[A-ZÀ-ỸĐ]"
 )
 MIN_SECTION_TOKENS = 60  # đoạn đang có ít hơn số này thì không cắt khi gặp tiêu đề (tránh chunk vụn)
+_TITLE_SMALL_WORDS = {
+    "to", "of", "in", "for", "on", "with", "and", "or", "a", "an", "the", "by", "from", "as", "at", "vs",
+}
+_MAX_BREADCRUMB_CHARS = 80
 
 
 @dataclass
@@ -40,11 +45,27 @@ class _Unit:
     label: str = ""
 
 
+def _is_short_title_heading(p: str) -> bool:
+    if any(sep in p for sep in ("→", "=", "\t")):
+        return False
+    words = p.split()
+    if not (2 <= len(words) <= 8) or not words[0][0].isupper():
+        return False
+    alpha_words = [w.strip("\"'()[]") for w in words if any(ch.isalpha() for ch in w)]
+    if len(alpha_words) < 2:
+        return False
+    significant = [w for w in alpha_words if w.casefold() not in _TITLE_SMALL_WORDS]
+    if not significant:
+        significant = alpha_words
+    cap_count = sum(1 for w in significant if w[0].isupper())
+    return cap_count >= 2 and (cap_count / len(significant)) >= 0.75
+
+
 def is_heading(paragraph: str) -> bool:
     p = paragraph.strip()
-    if len(p) > 100 or p.endswith((".", "?", "!", ";", ",")):
+    if not p or len(p) > 100 or p.endswith((".", "?", "!", ";", ",", ":")) or p.startswith(("•", "-", "*")):
         return False
-    return bool(HEADING_RE.match(p)) or (p.isupper() and len(p) > 3)
+    return bool(HEADING_RE.match(p)) or (p.isupper() and len(p) > 3) or _is_short_title_heading(p)
 
 
 def split_sentences(paragraph: str) -> list[str]:
@@ -125,6 +146,13 @@ def _overlap_tail(units: list[_Unit], overlap: int, count) -> list[_Unit]:
     return [_Unit(text, last.page, False, False, count(text), last.label)]
 
 
+def _clip_heading(text: str) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= _MAX_BREADCRUMB_CHARS:
+        return clean
+    return clean[: _MAX_BREADCRUMB_CHARS - 1].rstrip() + "…"
+
+
 def chunk_pages(pages: list[Page], count: Callable[[str], int],
                 size: int = config.CHUNK_TOKENS, overlap: int = config.CHUNK_OVERLAP) -> list[Chunk]:
     """count là hàm đếm token (thật: tokenizer e5; trong test: đếm chữ)."""
@@ -132,30 +160,66 @@ def chunk_pages(pages: list[Page], count: Callable[[str], int],
     current: list[_Unit] = []   # các mẩu của đoạn đang gom
     n_overlap = 0               # bao nhiêu mẩu đầu của current là phần lặp từ đoạn trước
     tokens = 0
+    active_heading = ""         # tiêu đề mục đang hiệu lực ở thời điểm hiện tại
+    chunk_heading = ""          # tiêu đề cần gắn nhãn [Mục] cho chunk tiếp diễn
+    prefix_tokens = 0
+
+    def refresh_prefix():
+        nonlocal chunk_heading, prefix_tokens
+        if not active_heading or any(u.heading for u in current):
+            chunk_heading, prefix_tokens = "", 0
+            return
+        candidate = f"[{active_heading}]\n"
+        cand_tokens = count(candidate)
+        if cand_tokens > 0 and cand_tokens < max(1, size // 3):
+            chunk_heading, prefix_tokens = candidate, cand_tokens
+        else:
+            chunk_heading, prefix_tokens = "", 0
 
     def close(keep_overlap: bool):
-        nonlocal current, n_overlap, tokens
+        nonlocal current, n_overlap, tokens, chunk_heading, prefix_tokens
         if len(current) > n_overlap:  # chỉ lưu nếu có nội dung mới, không chỉ toàn phần lặp
-            text = _join(current)
+            joined = _join(current)
+            text = f"{chunk_heading}{joined}" if chunk_heading else joined
+            text_tokens = count(text)
+            if chunk_heading and text_tokens > size:
+                text = joined
+                text_tokens = count(text)
             # Phần gối đứng ở đầu current. Nếu lấy min() trên cả đoạn, page_start
             # bị kéo về trang của phần gối dù nội dung mới đã sang trang sau.
             body = current[n_overlap:]
             body_pages = [u.page for u in body]
             chunks.append(Chunk(
-                text, min(body_pages), max(u.page for u in current), count(text), _locator(body),
+                text, min(body_pages), max(u.page for u in current), text_tokens, _locator(body),
             ))
         current = _overlap_tail(current, overlap, count) if keep_overlap else []
         n_overlap = len(current)
         tokens = sum(u.n_tokens for u in current)
+        refresh_prefix()
 
     for unit in _make_units(pages, count, size):
         # Gặp tiêu đề mới và đoạn hiện tại đã đủ dài -> đóng đoạn, không lặp sang mục mới.
         if unit.heading and tokens - sum(u.n_tokens for u in current[:n_overlap]) >= MIN_SECTION_TOKENS:
             close(keep_overlap=False)
-        if tokens + unit.n_tokens > size:
+        if prefix_tokens + tokens + unit.n_tokens > size:
             close(keep_overlap=True)
-            if tokens + unit.n_tokens > size:  # phần lặp + câu mới vẫn quá dài -> bỏ phần lặp
-                current, n_overlap, tokens = [], 0, 0
+            if prefix_tokens + tokens + unit.n_tokens > size:
+                if tokens + unit.n_tokens <= size:
+                    # Chỉ bị tràn vì nhãn breadcrumb -> bỏ nhãn ở chunk này thay vì mất overlap.
+                    chunk_heading, prefix_tokens = "", 0
+                else:  # phần lặp + câu mới vẫn quá dài -> bỏ phần lặp
+                    current, n_overlap, tokens = [], 0, 0
+                    refresh_prefix()
+                    if prefix_tokens + unit.n_tokens > size:
+                        chunk_heading, prefix_tokens = "", 0
+        if unit.heading:
+            active_heading = _clip_heading(unit.text)
+            if len(current) == n_overlap and not current:
+                chunk_heading, prefix_tokens = "", 0
+        elif not current and not chunk_heading:
+            refresh_prefix()
+            if prefix_tokens + unit.n_tokens > size:
+                chunk_heading, prefix_tokens = "", 0
         current.append(unit)
         tokens += unit.n_tokens
     close(keep_overlap=False)

@@ -4,6 +4,17 @@
 
 ## [Chưa phát hành]
 
+### 19/12/2026: sửa nhiễu BM25 chéo ngôn ngữ Việt–Anh, tách tiêu đề PDF fake-bold và siết prompt chống gộp mục
+
+1. **Tách tiêu đề PDF in đậm giả & giữ nhãn mục cho chunk (`ingest/loaders/pdf.py`, `ingest/chunker.py`).** Nâng cấp `clean_pdf_line` rút gọn cụm lặp tối đa 24 từ; thêm `extract_block_paragraphs` tách riêng dòng tiêu đề lặp hoặc bị vỡ 3 dòng khỏi đoạn thân; siết nhánh đánh số `HEADING_RE` không nhận nhầm số lượng (`"45 minutes"`, `"8 hours"`), nhận diện `Method ...` và tiêu đề Title Case ngắn, đồng thời gắn nhãn `[Mục]` cho chunk tiếp diễn trong giới hạn token. Nạp lại `Tutorial 1 (UI).pdf` (20 trang) ra **31 chunk** tách rõ từng bước `Step 1..6`.
+2. **Chống nhiễu BM25 chéo ngôn ngữ & Weighted RRF (`nlp/vi_tokenize.py`, `index/fts.py`, `retrieval/fusion.py`, `retrieval/pipeline.py`).** Tách token thuần ASCII chứa `_` trong `segment()` (tránh `underthesea` ghép nhầm kiểu `click_for_calendar`); thêm `fts.contextual_search` giảm/tắt nhiễu từ nền tràn lan khi hỏi tiếng Việt trên tài liệu không có chữ Việt mà vẫn giữ thuật ngữ chuyên biệt hiếm; hỗ trợ `weights` trong `rrf()` và bảo toàn neo ngữ nghĩa #1 của vector (`dense_hits[0]`); tăng `TOP_K_EACH = 15`.
+3. **Siết grounding & mở cấu hình đường dẫn LLM (`llm/prompts.py`, `config.py`).** Hạ `TEMPERATURE = 0.2`, mở `SA_LLM_PATH` trong `config.py`, và cập nhật `SYSTEM_PROMPT` yêu cầu đọc hết mọi `[Nguồn k]` nhưng chỉ lấy thông tin từ nguồn đúng tính năng đang hỏi, giữ nguyên điều khiển UI và không suy diễn/gộp mục khác.
+
+Kết quả đo trên Windows 11 / GTX 1650 Max-Q (`19/12/2026`, nhánh `wip/phase4-rag-grounding`):
+- `pytest -m "not model" -q`: **208 passed, 5 deselected in 36.98 s**; `ruff check src tests scripts`: sạch.
+- `pytest -m model -s`: **5 passed, 208 deselected in 63.80 s** (`ingest_seconds_4_pages = 11.13`, `chunks = 6`, `page_correct = 10/10`, `refused_correctly = 3/3`, `wrongly_refused = 0`, `peak_rss_mb = 2205`).
+- Kiểm chứng trực tiếp trên `Tutorial 1 (UI).pdf` với `Qwen3-1.7B-Q4_K_M`: câu hỏi đổi giờ làm việc nhân lực trích đúng trang 6 và quy trình `"For Calendar"` → `"Work Weeks"` (không còn gộp `Properties` hay `Options`/`8 hours`); câu hỏi phạm vi & ngoại lệ lịch tài nguyên không còn bị từ chối và trả lời đúng `work resources` vs `material/cost` kèm trích dẫn trang 5.
+
 ### 18/12/2026: chuẩn bị đóng gói PyInstaller `onedir` (model để ngoài `.exe`)
 
 1. **Hỗ trợ đường dẫn khi đóng gói (`config.py`).** Thêm `app_root()`: khi `sys.frozen == True`, `PROJECT_ROOT` tự trỏ về thư mục chứa `StudyAssistant.exe` để tìm `models/` và ghi `data/` ngay cạnh file chạy.

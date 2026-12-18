@@ -11,6 +11,7 @@ from pathlib import Path
 import pymupdf  # thư viện PyMuPDF (tên cũ: fitz)
 
 from study_assistant.core.types import Page
+from study_assistant.ingest.chunker import HEADING_RE, is_heading
 from study_assistant.ingest.normalize import normalize_pages
 
 
@@ -21,14 +22,20 @@ def clean_pdf_line(line: str) -> str:
         half = len(words) // 2
         if words[:half] == words[half:]:
             words = words[:half]
-    if len(words) <= 12:
+    if len(words) <= 24:
         deduped: list[str] = []
         i = 0
-        # Gộp cặp từ giống hệt nhau ở đầu dòng ngắn (kiểu 'Part Part 1: 1:').
+        # Gộp các cụm 1..4 từ lặp liên tiếp ở phần đầu tiêu đề (vd 'Switching Task Switching Task ...').
         while i < len(words):
-            if i + 1 < len(words) and words[i] == words[i + 1] and i <= 4:
-                deduped.append(words[i])
-                i += 2
+            matched_span = 0
+            if i <= 4:
+                for span in range(min(4, (len(words) - i) // 2), 0, -1):
+                    if words[i : i + span] == words[i + span : i + 2 * span]:
+                        matched_span = span
+                        break
+            if matched_span:
+                deduped.extend(words[i : i + matched_span])
+                i += 2 * matched_span
             else:
                 deduped.extend(words[i:])
                 break
@@ -44,6 +51,71 @@ def clean_pdf_line(line: str) -> str:
     return " ".join(words)
 
 
+def _is_heading_candidate(text: str) -> bool:
+    return (
+        len(text) <= 100
+        and not text.endswith((".", "?", "!", ";", ","))
+        and not text.startswith(("•", "-", "*"))
+        and (len(text.split()) >= 2 or bool(HEADING_RE.match(text)))
+    )
+
+
+def _matches_broken_triple(a: str, b: str, c: str) -> bool:
+    if len(b) <= len(a) or len(b) <= len(c) or not _is_heading_candidate(b):
+        return False
+    a_prefix = a.casefold().rstrip("-−– ")
+    b_cf = b.casefold()
+    c_cf = c.casefold()
+    return (
+        bool(a_prefix)
+        and b_cf.startswith(a_prefix)
+        and b_cf.endswith(c_cf)
+        and len(a) + len(c) >= len(b) - 3
+    )
+
+
+def extract_block_paragraphs(raw_text: str) -> list[str]:
+    """Tách block PyMuPDF thành các đoạn, tách riêng tiêu đề fake-bold khỏi đoạn thân."""
+    cleaned_lines = [clean_pdf_line(raw) for raw in raw_text.splitlines()]
+    cleaned_lines = [line for line in cleaned_lines if line]
+    if not cleaned_lines:
+        return []
+
+    deduped: list[tuple[str, bool]] = []
+    i = 0
+    while i < len(cleaned_lines):
+        if i + 2 < len(cleaned_lines) and _matches_broken_triple(
+            cleaned_lines[i], cleaned_lines[i + 1], cleaned_lines[i + 2]
+        ):
+            deduped.append((cleaned_lines[i + 1], True))
+            i += 3
+            continue
+        if (
+            i + 1 < len(cleaned_lines)
+            and cleaned_lines[i] == cleaned_lines[i + 1]
+            and _is_heading_candidate(cleaned_lines[i])
+        ):
+            deduped.append((cleaned_lines[i], True))
+            i += 2
+            continue
+        deduped.append((cleaned_lines[i], False))
+        i += 1
+
+    paragraphs: list[str] = []
+    body_lines: list[str] = []
+    for line, is_dup_heading in deduped:
+        if is_dup_heading or is_heading(line):
+            if body_lines:
+                paragraphs.append(" ".join(body_lines))
+                body_lines = []
+            paragraphs.append(line)
+        else:
+            body_lines.append(line)
+    if body_lines:
+        paragraphs.append(" ".join(body_lines))
+    return paragraphs
+
+
 def load_pdf(path: Path | str) -> tuple[list[Page], list[str]]:
     """Trả về (danh sách trang, danh sách cảnh báo)."""
     pages: list[Page] = []
@@ -57,15 +129,7 @@ def load_pdf(path: Path | str) -> tuple[list[Page], list[str]]:
                 text, block_type = block[4], block[6]
                 if block_type != 0:  # 1 = ảnh, bỏ qua
                     continue
-                # Trong PDF, mỗi dòng bị ngắt bằng "\n" dù vẫn cùng một câu -> nối lại bằng dấu cách.
-                lines: list[str] = []
-                for raw_line in text.splitlines():
-                    cleaned = clean_pdf_line(raw_line)
-                    if cleaned and (not lines or cleaned != lines[-1]):
-                        lines.append(cleaned)
-                paragraph = " ".join(lines)
-                if paragraph:
-                    paragraphs.append(paragraph)
+                paragraphs.extend(extract_block_paragraphs(text))
             text = "\n\n".join(paragraphs)  # dòng trống = ranh giới đoạn, chunker sẽ dựa vào đây
             if not text.strip():
                 warnings.append(f"Trang {index + 1} không có chữ (có thể là ảnh scan).")

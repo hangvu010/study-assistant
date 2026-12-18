@@ -22,7 +22,7 @@ PROJECT_ROOT = app_root()
 MODELS_DIR = Path(os.environ.get("SA_MODELS_DIR", PROJECT_ROOT / "models"))
 DATA_DIR = Path(os.environ.get("SA_DATA_DIR", PROJECT_ROOT / "data"))
 
-LLM_PATH = MODELS_DIR / "llm" / "Qwen3-1.7B-Q4_K_M.gguf"
+LLM_PATH = Path(os.environ.get("SA_LLM_PATH", MODELS_DIR / "llm" / "Qwen3-1.7B-Q4_K_M.gguf"))
 EMBEDDING_DIR = MODELS_DIR / "embedding" / "multilingual-e5-small"
 
 # --- Chia đoạn (chunk) ---
@@ -30,7 +30,7 @@ CHUNK_TOKENS = 300      # mục tiêu mỗi đoạn; gọn để mỗi đoạn t
 CHUNK_OVERLAP = 50      # lặp lại ~50 token cuối đoạn trước để không cắt đôi một ý
 
 # --- Tìm kiếm ---
-TOP_K_EACH = 10         # lấy 10 kết quả từ BM25 và 10 từ FAISS
+TOP_K_EACH = 15         # lấy 15 kết quả từ BM25 và 15 từ FAISS
 TOP_K_FINAL = 5         # sau khi hợp nhất bằng RRF chỉ giữ 5 đoạn đưa cho LLM
 RRF_K = 60              # hằng số trong công thức RRF (giá trị chuẩn trong bài báo gốc)
 CONTEXT_BUDGET = 2400   # tối đa 2400 token Qwen cho phần ngữ cảnh
@@ -46,7 +46,7 @@ MIN_BM25_SCORE = float(os.environ.get("SA_MIN_BM25_SCORE", "1.5"))
 N_CTX = 4096
 # -1 = đưa hết layer lên GPU (bản CUDA/Vulkan). Bản CPU sẽ tự bỏ qua giá trị này.
 N_GPU_LAYERS = int(os.environ.get("SA_N_GPU_LAYERS", "-1"))
-TEMPERATURE = 0.4
+TEMPERATURE = 0.2
 TOP_P = 0.8
 TOP_K = 20
 PRESENCE_PENALTY = 0.4

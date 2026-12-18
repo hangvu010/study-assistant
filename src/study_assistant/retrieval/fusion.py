@@ -10,11 +10,20 @@ from study_assistant import config
 from study_assistant.core.types import Hit
 
 
-def rrf(rankings: list[list[Hit]], k: int = config.RRF_K, top_n: int = 10) -> list[Hit]:
+def rrf(
+    rankings: list[list[Hit]],
+    k: int = config.RRF_K,
+    top_n: int = 10,
+    weights: list[float] | None = None,
+) -> list[Hit]:
+    if weights is None:
+        weights = [1.0] * len(rankings)
     scores: dict[int, float] = {}
-    for ranking in rankings:
+    for ranking, weight in zip(rankings, weights, strict=True):
+        if weight <= 0.0:
+            continue
         for hit in ranking:
-            scores[hit.chunk_id] = scores.get(hit.chunk_id, 0.0) + 1.0 / (k + hit.rank)
+            scores[hit.chunk_id] = scores.get(hit.chunk_id, 0.0) + weight / (k + hit.rank)
     # sorted ổn định: hai đoạn bằng điểm thì giữ thứ tự xuất hiện đầu tiên.
     ordered = sorted(scores.items(), key=lambda item: item[1], reverse=True)[:top_n]
     return [Hit(cid, score, rank) for rank, (cid, score) in enumerate(ordered, 1)]

@@ -4,6 +4,15 @@
 
 ## [Chưa phát hành]
 
+### 18/12/2026: chuẩn bị đóng gói PyInstaller `onedir` (model để ngoài `.exe`)
+
+1. **Hỗ trợ đường dẫn khi đóng gói (`config.py`).** Thêm `app_root()`: khi `sys.frozen == True`, `PROJECT_ROOT` tự trỏ về thư mục chứa `StudyAssistant.exe` để tìm `models/` và ghi `data/` ngay cạnh file chạy.
+2. **Cấu hình & script đóng gói (`packaging/study_assistant.spec`, `scripts/build_exe.py`, `docs/15-dong-goi.md`).** Tạo spec `onedir` (gom `0001_init.sql`, `ui/icons/`, thư viện động `llama_cpp`, `faiss`, `underthesea`, `pymupdf`; không đóng gói `models/`), script `build_exe.py` và hướng dẫn kiểm tra.
+
+Kết quả đo trên Windows 11 (`18/12/2026`, nhánh `wip/phase3-notebooklm`):
+- `pytest tests/unit/test_packaging.py -q`: **3 passed in 0.05 s**.
+- `pytest -m "not model" -q`: **203 passed, 5 deselected in 37.19 s**; `ruff check src tests scripts`: sạch.
+
 ### 18/12/2026: checkbox chọn nguồn tài liệu, hỏi nối tiếp nhiều lượt và xác minh model thật trên GPU
 
 1. **Xác minh model thật trên Windows 11 / GTX 1650 Max-Q (`pytest -m model -s`, nhánh `wip/phase3-notebooklm`).**

@@ -4,10 +4,19 @@ VÌ SAO gom về một file: khi bảo vệ, thầy hỏi "chunk dài bao nhiêu
 thì chỉ cần mở file này. Đổi số ở đây, cả app đổi theo.
 """
 import os
+import sys
 from pathlib import Path
 
-# Thư mục gốc của dự án (chứa README.md). parents[2] = đi lên 2 cấp từ src/study_assistant/.
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+def app_root() -> Path:
+    """Thư mục gốc của app: cạnh file .exe khi đóng gói PyInstaller, hoặc gốc repo khi dev."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
+# Thư mục gốc của dự án (chứa README.md ở chế độ dev, hoặc chứa StudyAssistant.exe khi đóng gói).
+PROJECT_ROOT = app_root()
 
 # Cho phép đổi chỗ để model/dữ liệu bằng biến môi trường (ví dụ ổ D: còn trống nhiều hơn).
 MODELS_DIR = Path(os.environ.get("SA_MODELS_DIR", PROJECT_ROOT / "models"))

@@ -79,6 +79,7 @@ class MainWindow(QMainWindow):
     summarize_requested = Signal(int)
     resummarize_requested = Signal(int)
     language_changed = Signal(str)
+    selected_sources_changed = Signal(object)
     quiz_requested = Signal(int, int)
     cards_requested = Signal(int, int)
     tutor_start_requested = Signal(int, str)
@@ -98,6 +99,7 @@ class MainWindow(QMainWindow):
         self._palette: Palette = palette("light")
         self._brief_doc: int | None = None
         self._tutor_doc: int | None = None   # tài liệu của buổi học đang hiện ở tab trợ lý
+        self._unchecked_docs: set[int] = set()
 
         self._build_sidebar()
         self._build_views()
@@ -407,6 +409,8 @@ class MainWindow(QMainWindow):
             self.ask_worker.study_progress.connect(self._on_study_progress)
         if hasattr(self.ask_worker, "set_language"):
             self.language_changed.connect(self.ask_worker.set_language)
+        if hasattr(self.ask_worker, "set_document_ids"):
+            self.selected_sources_changed.connect(self.ask_worker.set_document_ids)
         if hasattr(self.ask_worker, "tutor_ready"):
             self.tutor_start_requested.connect(self.ask_worker.tutor_start)
             self.tutor_answer_requested.connect(self.ask_worker.tutor_answer)
@@ -434,6 +438,7 @@ class MainWindow(QMainWindow):
         self.cards_btn.clicked.connect(self._request_cards)
         self.documents.itemClicked.connect(self._load_saved_study)
         self.documents.currentItemChanged.connect(self._on_document_changed)
+        self.documents.itemChanged.connect(self._on_document_check_changed)
         self.ask_btn.clicked.connect(self._ask)
         self.cancel_btn.clicked.connect(self._cancel)
         self.theme_btn.clicked.connect(self._toggle_theme)
@@ -492,6 +497,31 @@ class MainWindow(QMainWindow):
     # ---------- Hành động của người dùng ----------
     def output_language(self) -> str:
         return str(self.lang_box.currentData() or "vi")
+
+    def checked_document_ids(self) -> list[int]:
+        ids: list[int] = []
+        for index in range(self.documents.count()):
+            item = self.documents.item(index)
+            if item.checkState() == Qt.CheckState.Checked:
+                doc_id = item.data(Qt.ItemDataRole.UserRole)
+                if doc_id is not None:
+                    ids.append(int(doc_id))
+        return ids
+
+    def _emit_selected_sources(self) -> None:
+        total = self.documents.count()
+        checked = self.checked_document_ids()
+        payload = None if (total == 0 or len(checked) == total) else checked
+        self.selected_sources_changed.emit(payload)
+
+    def _on_document_check_changed(self, item: QListWidgetItem) -> None:
+        doc_id = item.data(Qt.ItemDataRole.UserRole)
+        if doc_id is not None:
+            if item.checkState() == Qt.CheckState.Checked:
+                self._unchecked_docs.discard(int(doc_id))
+            else:
+                self._unchecked_docs.add(int(doc_id))
+        self._emit_selected_sources()
 
     def _on_language_changed(self) -> None:
         lang = self.output_language()
@@ -1084,11 +1114,13 @@ class MainWindow(QMainWindow):
         # clear() tạm bỏ chọn tài liệu và đưa mọi tab về "Chưa chọn tài liệu". Nhớ trạng thái
         # tab trợ lý để trả lại nếu vẫn là tài liệu cũ (đổi sáng/tối, nạp xong tài liệu khác).
         tutor_saved = (self.tutor_state.state, self.tutor_state.loading_text.text())
+        self.documents.blockSignals(True)
         self.documents.clear()
         docs = []
         if self.current_notebook() is not None:
             docs = db.list_documents(self.conn, self.current_notebook())
         p = self._palette
+        selected_item = None
         for d in docs:
             unit = UNIT.get(d["kind"], "phần")
             status = STATUS_TEXT.get(d["status"], d["status"])
@@ -1099,10 +1131,23 @@ class MainWindow(QMainWindow):
                                               d["path"], display)
             item.setData(Qt.ItemDataRole.UserRole, d["id"])
             item.setData(Qt.ItemDataRole.UserRole + 1, d["title"])
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Unchecked
+                if d["id"] in self._unchecked_docs
+                else Qt.CheckState.Checked
+            )
+            label = self.documents.itemWidget(item)
+            if label is not None:
+                self.documents._fit(item, label)
             if keep is not None and d["id"] == keep:
-                self.documents.setCurrentItem(item)
+                selected_item = item
+        self.documents.blockSignals(False)
+        if selected_item is not None:
+            self.documents.setCurrentItem(selected_item)
         self.docs_empty.setVisible(not docs)
         self.documents.setVisible(bool(docs))
+        self._emit_selected_sources()
         if self._tutor_doc is not None and self._selected_document() == self._tutor_doc:
             if tutor_saved[0] == "loading":
                 self.tutor_state.set_loading(tutor_saved[1])

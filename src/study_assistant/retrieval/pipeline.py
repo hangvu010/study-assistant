@@ -22,16 +22,28 @@ from study_assistant.retrieval.fusion import rrf
 from study_assistant.storage import db
 from study_assistant.study.quiz import spread_order
 
+MAX_HISTORY_TURNS = 2
+
 _OVERVIEW_HINTS = (
     "mục lục", "chỉ mục", "tổng quan", "tóm tắt tài liệu", "tài liệu này nói về",
     "nội dung chính", "gồm những phần nào", "có những phần nào",
     "table of contents", "overview", "what is this document about", "summarize this",
+)
+_FOLLOWUP_HINTS = (
+    "nó", "cái đó", "điều đó", "bước này", "bước trên", "phần đó", "phần này",
+    "rõ hơn", "chi tiết hơn", "ví dụ", "ý trên", "tiếp theo",
+    "it", "that", "this step", "more details", "explain more",
 )
 
 
 def is_overview_question(question: str) -> bool:
     q = " ".join(question.casefold().split())
     return any(hint in q for hint in _OVERVIEW_HINTS)
+
+
+def is_followup_question(question: str) -> bool:
+    q = " ".join(question.casefold().split())
+    return len(q.split()) <= 4 or any(hint in q for hint in _FOLLOWUP_HINTS)
 
 
 class RAGPipeline:
@@ -42,20 +54,58 @@ class RAGPipeline:
         self.faiss_dir = faiss_dir or config.faiss_dir()
         self.min_dense_score = min_dense_score
 
-    def retrieve(self, notebook_id: int, question: str) -> tuple[list[Hit], list[Hit], list[Hit]]:
+    def _allowed_chunk_ids(self, notebook_id: int, document_ids: list[int] | None) -> set[int] | None:
+        if document_ids is None:
+            return None
+        if not document_ids:
+            return set()
+        marks = ",".join("?" * len(document_ids))
+        rows = self.conn.execute(
+            f"SELECT id FROM chunks WHERE notebook_id = ? AND document_id IN ({marks})",
+            [notebook_id, *document_ids],
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    def retrieve(
+        self,
+        notebook_id: int,
+        question: str,
+        document_ids: list[int] | None = None,
+    ) -> tuple[list[Hit], list[Hit], list[Hit]]:
         """Trả về (5 đoạn sau RRF, kết quả BM25, kết quả vector). Tách riêng để test và đánh giá."""
-        bm25_hits = fts.search(self.conn, notebook_id, question, k=config.TOP_K_EACH)
+        allowed = self._allowed_chunk_ids(notebook_id, document_ids)
+        if allowed is not None and not allowed:
+            return [], [], []
+        bm25_hits = fts.search(
+            self.conn, notebook_id, question, k=config.TOP_K_EACH, document_ids=document_ids,
+        )
         with self.models.hold():
             query_vec = self.models.get_embedder().encode_query(question)
-        dense_hits = faiss_store.search(self.faiss_dir, notebook_id, query_vec, k=config.TOP_K_EACH)
+        dense_hits = faiss_store.search(
+            self.faiss_dir, notebook_id, query_vec, k=config.TOP_K_EACH, allowed_ids=allowed,
+        )
         fused = rrf([bm25_hits, dense_hits], top_n=config.TOP_K_EACH)[: config.TOP_K_FINAL]
         return fused, bm25_hits, dense_hits
 
-    def _overview_sources(self, notebook_id: int) -> list[Source]:
-        rows = self.conn.execute(
-            "SELECT id FROM chunks WHERE notebook_id = ? ORDER BY document_id, ord",
-            (notebook_id,),
-        ).fetchall()
+    def _overview_sources(
+        self,
+        notebook_id: int,
+        document_ids: list[int] | None = None,
+    ) -> list[Source]:
+        if document_ids is not None:
+            if not document_ids:
+                return []
+            marks = ",".join("?" * len(document_ids))
+            rows = self.conn.execute(
+                f"SELECT id FROM chunks WHERE notebook_id = ? AND document_id IN ({marks})"
+                " ORDER BY document_id, ord",
+                [notebook_id, *document_ids],
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT id FROM chunks WHERE notebook_id = ? ORDER BY document_id, ord",
+                (notebook_id,),
+            ).fetchall()
         if not rows:
             return []
         ids = [r[0] for r in rows]
@@ -64,14 +114,51 @@ class RAGPipeline:
         found = db.get_sources(self.conn, chosen)
         return [found[cid] for cid in chosen if cid in found]
 
-    def ask(self, notebook_id: int, question: str,
-            on_token: Callable[[str], None] | None = None,
-            cancel: threading.Event | None = None) -> Answer:
+    def _recent_history(self, notebook_id: int) -> list[tuple[str, str]]:
+        """Lấy tối đa MAX_HISTORY_TURNS cặp hỏi–đáp gần nhất (bỏ lượt bị từ chối)."""
+        rows = db.list_messages(self.conn, notebook_id)
+        pairs: list[tuple[str, str]] = []
+        pending_user: str | None = None
+        for row in rows:
+            role, content = row["role"], str(row["content"] or "").strip()
+            if role == "user":
+                pending_user = content
+            elif role == "assistant" and pending_user is not None:
+                if content and config.REFUSAL_TEXT not in content:
+                    pairs.append((pending_user[:180], content[:180]))
+                pending_user = None
+        recent: list[tuple[str, str]] = []
+        for u, a in pairs[-MAX_HISTORY_TURNS:]:
+            recent.append(("user", u))
+            recent.append(("assistant", a))
+        return recent
+
+    def ask(
+        self,
+        notebook_id: int,
+        question: str,
+        on_token: Callable[[str], None] | None = None,
+        cancel: threading.Event | None = None,
+        document_ids: list[int] | None = None,
+    ) -> Answer:
         if cancel is not None and cancel.is_set():
             return Answer("Đã hủy.", stats={"cancelled": True})
+        if document_ids is not None and not document_ids:
+            return Answer(
+                "Chưa chọn nguồn tài liệu nào. Hãy đánh dấu ít nhất một tài liệu ở thanh bên trái.",
+                refused=True,
+                stats={"reason": "chưa chọn nguồn"},
+            )
         t0 = time.perf_counter()
+        history = self._recent_history(notebook_id)
+        retrieval_query = question
+        if history and is_followup_question(question):
+            last_user = next((c for r, c in reversed(history) if r == "user"), "")
+            if last_user and not is_overview_question(question):
+                retrieval_query = f"{last_user} {question}"
+
         if is_overview_question(question):
-            ranked = self._overview_sources(notebook_id)
+            ranked = self._overview_sources(notebook_id, document_ids=document_ids)
             retrieval_ms = round((time.perf_counter() - t0) * 1000)
             best_dense = 1.0 if ranked else 0.0
             if not ranked:
@@ -81,7 +168,12 @@ class RAGPipeline:
                 self._remember(notebook_id, question, answer)
                 return answer
         else:
-            fused, bm25_hits, dense_hits = self.retrieve(notebook_id, question)
+            if document_ids is None:
+                fused, bm25_hits, dense_hits = self.retrieve(notebook_id, retrieval_query)
+            else:
+                fused, bm25_hits, dense_hits = self.retrieve(
+                    notebook_id, retrieval_query, document_ids=document_ids,
+                )
             retrieval_ms = round((time.perf_counter() - t0) * 1000)
             best_dense = dense_hits[0].score if dense_hits else 0.0
             best_bm25 = bm25_hits[0].score if bm25_hits else 0.0
@@ -106,8 +198,11 @@ class RAGPipeline:
             if cancel is not None and cancel.is_set():
                 return Answer("Đã hủy.", stats={"cancelled": True, "retrieval_ms": retrieval_ms})
             llm = self.models.get_llm()
-            context, used = build_context(ranked, llm.count_tokens)
-            prompt = prompts.chatml(prompts.SYSTEM_PROMPT, prompts.user_message(context, question))
+            history_tokens = llm.count_tokens("\n".join(c for _, c in history)) if history else 0
+            budget = max(800, config.CONTEXT_BUDGET - history_tokens)
+            context, used = build_context(ranked, llm.count_tokens, budget=budget)
+            user_msg = prompts.user_message(context, question, history=history)
+            prompt = prompts.chatml(prompts.SYSTEM_PROMPT, user_msg)
             raw, gen_stats = llm.generate(prompt, on_token=on_token, cancel=cancel)
         if cancel is not None and cancel.is_set():
             # Câu dở không ghi vào lịch sử, để lần hỏi sau không mang nửa câu bị cắt.

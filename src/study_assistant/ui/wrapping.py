@@ -56,7 +56,8 @@ class WrappingList(QListWidget):
         self._fit_all()
 
     def _fit(self, item: QListWidgetItem, label: QLabel) -> None:
-        width = max(48, self.viewport().width() - 8)
+        margin = 32 if (item.flags() & Qt.ItemFlag.ItemIsUserCheckable) else 8
+        width = max(48, self.viewport().width() - margin)
         label.setFixedWidth(width)
         height = label.heightForWidth(width)
         item.setSizeHint(QSize(width, max(height, label.sizeHint().height()) + 8))

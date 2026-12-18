@@ -4,6 +4,16 @@
 
 ## [Chưa phát hành]
 
+### 18/12/2026: checkbox chọn nguồn tài liệu, hỏi nối tiếp nhiều lượt và xác minh model thật trên GPU
+
+1. **Xác minh model thật trên Windows 11 / GTX 1650 Max-Q (`pytest -m model -s`, nhánh `wip/phase3-notebooklm`).**
+   - Kết quả thật trên `VuNguyenHa` (`18/12/2026`): **5 passed, 197 deselected in 92.88 s** (`ingest_seconds_4_pages = 34.72`, `chunks = 4`, `page_correct = 10/10`, `refused_correctly = 3/3`, `wrongly_refused = 0`, `peak_rss_mb = 1939`).
+2. **Checkbox chọn nguồn tài liệu ở thanh bên (`ui/main_window.py`, `ui/wrapping.py`, `ui/workers.py`, `index/fts.py`, `index/faiss_store.py`, `retrieval/pipeline.py`).** Mỗi tài liệu có ô tick chọn/bỏ chọn (`ItemIsUserCheckable`), phát `selected_sources_changed` xuống `AskWorker.set_document_ids`; `RAGPipeline.retrieve` và `_overview_sources` chỉ tìm trong các tài liệu đang tick; bỏ tick hết thì báo nhắc chọn nguồn.
+3. **Hội thoại nhiều lượt cho câu hỏi nối tiếp (`retrieval/pipeline.py`, `llm/prompts.py`).** Lưu tối đa 2 cặp hỏi–đáp hợp lệ gần nhất (`MAX_HISTORY_TURNS = 2`), nhận biết câu nối tiếp (`is_followup_question`) để ghép ngữ cảnh vào truy vấn truy hồi và trừ ngân sách token lịch sử khỏi `CONTEXT_BUDGET` để không vượt `N_CTX = 4096`.
+
+Kết quả đo trên Windows 11 (`18/12/2026`, nhánh `wip/phase3-notebooklm`):
+- `pytest -m "not model" -q`: **200 passed, 5 deselected in 40.31 s** (gồm `test_scale.py` 1.25 và 1.5 không `clipped`); `ruff check src tests scripts`: sạch.
+
 ### 18/12/2026: gắn kết 4 pha Học cùng trợ lý và đồng bộ ngôn ngữ đầu ra
 
 1. **Đảo thứ tự `CONCEPT_GBNF` và lọc ngôn ngữ (`tutor/prompts.py`, `ui/workers.py`).** Sinh `name` và `summary` trước `citation` và `prereq` để cụm căn cứ khớp đúng ý chính; hỗ trợ tham số `lang` (`"vi"` / `"source"`) đồng bộ với `AskWorker` và lọc `matches_language` khi ở chế độ tiếng Việt.

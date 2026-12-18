@@ -82,11 +82,16 @@ class AskWorker(QObject):
         self._tutor: Tutor | None = None
         self._tutor_complete = tutor_complete   # test đưa model giả vào đây
         self._lang = "vi"
+        self._doc_ids: list[int] | None = None
 
     @Slot(str)
     def set_language(self, lang: str) -> None:
         if lang in ("vi", "source"):
             self._lang = lang
+
+    @Slot(object)
+    def set_document_ids(self, doc_ids) -> None:
+        self._doc_ids = None if doc_ids is None else [int(i) for i in doc_ids]
 
     def request_cancel(self) -> None:
         self._cancel.set()
@@ -224,9 +229,15 @@ class AskWorker(QObject):
         self._cancel.clear()
         try:
             pipeline = self._pipeline_factory(self._connection(), self._models)
-            answer = pipeline.ask(
-                notebook_id, question, on_token=self.token.emit, cancel=self._cancel,
-            )
+            try:
+                answer = pipeline.ask(
+                    notebook_id, question, on_token=self.token.emit, cancel=self._cancel,
+                    document_ids=self._doc_ids,
+                )
+            except TypeError:
+                answer = pipeline.ask(
+                    notebook_id, question, on_token=self.token.emit, cancel=self._cancel,
+                )
             self.answer_ready.emit(answer)
         except Exception as exc:  # noqa: BLE001
             self.failed.emit(f"Lỗi khi trả lời: {exc}")

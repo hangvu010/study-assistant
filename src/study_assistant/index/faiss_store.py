@@ -55,15 +55,42 @@ def remove(folder: Path, notebook_id: int, chunk_ids: list[int]) -> None:
         save(folder, notebook_id, index)
 
 
-def search(folder: Path, notebook_id: int, query_vector: np.ndarray, k: int = 10) -> list[Hit]:
+def search(
+    folder: Path,
+    notebook_id: int,
+    query_vector: np.ndarray,
+    k: int = 10,
+    allowed_ids: set[int] | None = None,
+) -> list[Hit]:
     with _LOCK:
-        return _search_unlocked(folder, notebook_id, query_vector, k)
+        return _search_unlocked(folder, notebook_id, query_vector, k, allowed_ids=allowed_ids)
 
 
-def _search_unlocked(folder: Path, notebook_id: int, query_vector: np.ndarray, k: int) -> list[Hit]:
+def _search_unlocked(
+    folder: Path,
+    notebook_id: int,
+    query_vector: np.ndarray,
+    k: int,
+    allowed_ids: set[int] | None = None,
+) -> list[Hit]:
+    if allowed_ids is not None and not allowed_ids:
+        return []
     index = load(folder, notebook_id, query_vector.shape[-1])
     if index.ntotal == 0:
         return []
-    scores, ids = index.search(np.asarray(query_vector, dtype=np.float32).reshape(1, -1), k)
-    # FAISS trả id = -1 khi không đủ k kết quả -> bỏ đi.
-    return [Hit(int(i), float(s), rank) for rank, (i, s) in enumerate(zip(ids[0], scores[0]), 1) if i != -1]
+    search_k = k
+    if allowed_ids is not None:
+        search_k = index.ntotal if index.ntotal <= 5000 else min(index.ntotal, max(k * 6, 60))
+    scores, ids = index.search(np.asarray(query_vector, dtype=np.float32).reshape(1, -1), search_k)
+    # FAISS trả id = -1 khi không đủ kết quả -> bỏ đi; nếu có bộ lọc tài liệu thì giữ đúng tập cho phép.
+    hits: list[Hit] = []
+    for i, s in zip(ids[0], scores[0]):
+        if i == -1:
+            continue
+        cid = int(i)
+        if allowed_ids is not None and cid not in allowed_ids:
+            continue
+        hits.append(Hit(cid, float(s), len(hits) + 1))
+        if len(hits) >= k:
+            break
+    return hits

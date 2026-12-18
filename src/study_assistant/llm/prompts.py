@@ -16,8 +16,23 @@ Quy tắc:
 5. Nếu các nguồn không có thông tin để trả lời, chỉ viết đúng một câu: "{config.REFUSAL_TEXT}\""""
 
 
-def user_message(context: str, question: str) -> str:
-    return f"NGUỒN:\n{context}\n\nCÂU HỎI: {question}"
+def user_message(
+    context: str,
+    question: str,
+    history: list[tuple[str, str]] | None = None,
+) -> str:
+    if not history:
+        return f"NGUỒN:\n{context}\n\nCÂU HỎI: {question}"
+    lines = []
+    for role, content in history:
+        who = "Người học" if role == "user" else "Trợ lý"
+        lines.append(f"{who}: {content}")
+    turns = "\n".join(lines)
+    return (
+        f"NGUỒN:\n{context}\n\n"
+        "HỘI THOẠI GẦN ĐÂY (chỉ dùng để hiểu ý câu hỏi nối tiếp; mọi thông tin trả lời vẫn "
+        f"phải lấy từ NGUỒN):\n{turns}\n\nCÂU HỎI: {question}"
+    )
 
 
 def chatml(system: str, user: str) -> str:

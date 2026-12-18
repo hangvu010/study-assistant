@@ -186,3 +186,104 @@ def test_pipeline_handles_overview_question_without_refusal(conn, tmp_path):
     assert len(llm.prompts) == 1
     assert "Part 1:" in llm.prompts[0]
     assert "Part 6:" in llm.prompts[0]
+
+
+def test_pipeline_filters_by_selected_document_ids(conn, tmp_path):
+    from contextlib import nullcontext
+
+    import numpy as np
+
+    from study_assistant.core.types import Chunk
+    from study_assistant.index import faiss_store
+    from study_assistant.nlp.vi_tokenize import segment
+    from study_assistant.retrieval.pipeline import RAGPipeline
+    from study_assistant.storage import db
+
+    class _FakeEmbedder:
+        def encode_query(self, _text: str):
+            return np.array([1.0, 0.0, 0.0], dtype=np.float32)
+
+    class _FakeLLM:
+        def count_tokens(self, text: str) -> int:
+            return len(text.split())
+
+        def generate(self, prompt: str, on_token=None, cancel=None):
+            return "Ngăn xếp là LIFO [1].", {"total_ms": 10}
+
+    class _FakeModels:
+        def hold(self):
+            return nullcontext()
+
+        def get_embedder(self):
+            return _FakeEmbedder()
+
+        def get_llm(self):
+            return _FakeLLM()
+
+    nb = db.create_notebook(conn, "CTDL")
+    doc1 = db.add_document(conn, nb, "Doc 1", "d1.pdf", "s1", 1, "pdf")
+    doc2 = db.add_document(conn, nb, "Doc 2", "d2.pdf", "s2", 1, "pdf")
+    c1 = db.insert_chunks(
+        conn, nb, doc1, [Chunk("Ngăn xếp LIFO", 1, 1, 3)], [segment("Ngăn xếp LIFO")],
+    )[0]
+    c2 = db.insert_chunks(
+        conn, nb, doc2, [Chunk("Hàng đợi FIFO", 1, 1, 3)], [segment("Hàng đợi FIFO")],
+    )[0]
+    conn.commit()
+    vecs = np.array([[0.9, 0.0, 0.0], [0.95, 0.0, 0.0]], dtype=np.float32)
+    faiss_store.add(tmp_path, nb, [c1, c2], vecs)
+
+    pipeline = RAGPipeline(conn, _FakeModels(), faiss_dir=tmp_path)
+    fused, bm25, dense = pipeline.retrieve(nb, "Ngăn xếp Hàng đợi", document_ids=[doc1])
+    assert {h.chunk_id for h in fused + bm25 + dense} == {c1}
+    ans_empty = pipeline.ask(nb, "Ngăn xếp là gì?", document_ids=[])
+    assert ans_empty.refused
+    assert "chọn nguồn" in ans_empty.text.casefold()
+
+
+def test_pipeline_uses_recent_history_for_followup_question(conn, tmp_path):
+    from contextlib import nullcontext
+
+    from study_assistant.core.types import Hit
+    from study_assistant.retrieval.pipeline import RAGPipeline
+    from study_assistant.storage import db
+
+    seen_queries = []
+    seen_prompts = []
+
+    class _FakeLLM:
+        def count_tokens(self, text: str) -> int:
+            return len(text.split())
+
+        def generate(self, prompt: str, on_token=None, cancel=None):
+            seen_prompts.append(prompt)
+            return "Ví dụ của ngăn xếp là chồng đĩa [1].", {"total_ms": 10}
+
+    class _FakeModels:
+        def hold(self):
+            return nullcontext()
+
+        def get_llm(self):
+            return _FakeLLM()
+
+    nb = db.create_notebook(conn, "CTDL")
+    doc = db.add_document(conn, nb, "Bài 1", "b1.pdf", "s1", 1, "pdf")
+    cid = conn.execute(
+        "INSERT INTO chunks(notebook_id, document_id, ord, text, text_seg, page_start, page_end, n_tokens)"
+        " VALUES (?, ?, 0, 'Ngăn xếp giống chồng đĩa.', 'ngan_xep', 1, 1, 6)",
+        (nb, doc),
+    ).lastrowid
+    db.add_message(conn, nb, "user", "Ngăn xếp hoạt động theo nguyên tắc nào?", [])
+    db.add_message(conn, nb, "assistant", "Ngăn xếp hoạt động theo nguyên tắc LIFO [1].", [])
+
+    pipeline = RAGPipeline(conn, _FakeModels(), faiss_dir=tmp_path)
+
+    def fake_retrieve(_nb, q, document_ids=None):
+        seen_queries.append(q)
+        return [Hit(cid, 0.9, 1)], [], [Hit(cid, 0.9, 1)]
+
+    pipeline.retrieve = fake_retrieve
+    ans = pipeline.ask(nb, "Ví dụ của nó là gì?")
+    assert not ans.refused
+    assert "Ngăn xếp" in seen_queries[0]
+    assert "Ngăn xếp hoạt động theo nguyên tắc nào?" in seen_prompts[0]

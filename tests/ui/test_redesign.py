@@ -212,3 +212,24 @@ def test_language_selector_switches_between_vi_and_source(qtbot, tmp_path):
     assert seen[-1] == "source"
     window.lang_box.setCurrentIndex(window.lang_box.findData("vi"))
     window.close()
+
+
+def test_document_checkboxes_track_selected_sources(qtbot, tmp_path):
+    from PySide6.QtCore import Qt
+
+    path = tmp_path / "sources.db"
+    window = _window(qtbot, path, document=True)
+    db.add_document(window.conn, window.current_notebook(), "Bài 2", "bai2.pdf", "sha2", 2, "pdf")
+    db.set_document_status(window.conn, 2, "indexed")
+    window.conn.commit()
+    window._refresh_documents()
+    assert [
+        window.documents.item(i).checkState() for i in range(window.documents.count())
+    ] == [Qt.CheckState.Checked, Qt.CheckState.Checked]
+    assert window.checked_document_ids() == [1, 2]
+    seen = []
+    window.selected_sources_changed.connect(seen.append)
+    window.documents.item(1).setCheckState(Qt.CheckState.Unchecked)
+    assert window.checked_document_ids() == [1]
+    assert seen[-1] == [1]
+    window.close()

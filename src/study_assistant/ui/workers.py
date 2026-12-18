@@ -158,7 +158,8 @@ class AskWorker(QObject):
                 lambda prompt, grammar=None: self._complete(prompt, grammar, TUTOR_MAX_TOKENS))
             retrieve = None if self._tutor_complete else self._retrieve
             self._tutor = Tutor(self._connection(), complete, retrieve,
-                                stop=self._cancel.is_set, on_step=self.tutor_step.emit)
+                                stop=self._cancel.is_set, on_step=self.tutor_step.emit,
+                                lang=lambda: self._lang)
         return self._tutor
 
     def _tutor_run(self, action) -> None:

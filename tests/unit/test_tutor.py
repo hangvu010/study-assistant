@@ -284,3 +284,27 @@ def test_salvage_citation_from_real_failure():
         "Ngăn xếp (stack) là một"
     assert prompts.salvage_citation("hàng đợi vào trước ra trước", [chunk]) is None
     assert prompts.salvage_citation("x: một cấu trúc dữ liệu phi tuyến", [chunk]) is None  # 5 từ
+
+
+def test_concept_gbnf_generates_name_and_summary_before_citation():
+    name_pos = prompts.CONCEPT_GBNF.index('\\"name\\"')
+    summary_pos = prompts.CONCEPT_GBNF.index('\\"summary\\"')
+    citation_pos = prompts.CONCEPT_GBNF.index('\\"citation\\"')
+    assert name_pos < summary_pos < citation_pos
+
+
+def test_probe_and_teach_prompts_focus_on_concept_name_and_summary(conn):
+    doc = seed_document(conn)
+    llm = FakeTutorLLM()
+    tutor = _tutor(conn, llm)
+    snap = tutor.start(doc, "")
+    probe_prompts = [p for p, k in zip(llm.prompts, llm.calls, strict=True) if k == "quiz"]
+    assert probe_prompts
+    assert "Ngăn xếp" in probe_prompts[0]
+    assert TEXTS[0] in probe_prompts[0]
+    while snap["phase"] == "probe":
+        tutor.answer(right_choice(snap, tutor))
+        snap = tutor.next()
+    tutor.confirm_plan([snap["plan"][0]["id"]])
+    explain_prompt = [p for p, k in zip(llm.prompts, llm.calls, strict=True) if k == "explain"][-1]
+    assert "[3]" not in explain_prompt

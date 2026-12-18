@@ -4,6 +4,16 @@
 
 ## [Chưa phát hành]
 
+### 18/12/2026: gắn kết 4 pha Học cùng trợ lý và đồng bộ ngôn ngữ đầu ra
+
+1. **Đảo thứ tự `CONCEPT_GBNF` và lọc ngôn ngữ (`tutor/prompts.py`, `ui/workers.py`).** Sinh `name` và `summary` trước `citation` và `prereq` để cụm căn cứ khớp đúng ý chính; hỗ trợ tham số `lang` (`"vi"` / `"source"`) đồng bộ với `AskWorker` và lọc `matches_language` khi ở chế độ tiếng Việt.
+2. **Gắn chặt Đo → Kế hoạch → Dạy (`tutor/machine.py`).** Pha Đo truyền rõ `name — summary. Căn cứ: citation` vào `_question`; pha Dạy rút gọn ngữ cảnh còn tối đa 2 đoạn (ưu tiên đoạn gốc của ý) và soạn câu kiểm tra hiểu bám đúng lời giảng.
+3. **Khóa phạm vi pha Luyện (`tutor/machine.py`).** Khi người học chọn ý trong Kế hoạch (`selected_ids` không rỗng), pha Luyện ưu tiên sinh câu cho các ý yếu của buổi học trước rồi mới bổ sung SRS thuộc đúng các ý đã chọn (không để quiz/thẻ cũ hoặc mục lạc `concept_id=None` từ tab khác đẩy ý vừa học ra ngoài); khi bỏ trống kế hoạch (`confirm_plan([])`) giữ nguyên chế độ ôn bài cũ.
+
+Kết quả đo trên Windows 11 (`18/12/2026`, nhánh `wip/phase2-quality`):
+- `pytest tests/unit/test_tutor.py tests/unit/test_tutor_c3.py -q`: **46 passed in 0.69 s**.
+- `pytest -m "not model" -q`: **197 passed, 5 deselected in 38.29 s**; `ruff check src tests scripts`: sạch.
+
 ### 18/12/2026: bộ chọn ngôn ngữ chung, chống trôi ngôn ngữ Quiz/Flashcard và sửa giải thích đáp án
 
 1. **Bộ chọn ngôn ngữ đầu ra dùng chung (`ui/main_window.py`, `ui/workers.py`, `study/brief.py`, `study/quiz.py`).** Thêm hộp chọn `lang_box` ở thanh bên (`Tiếng Việt` / `Ngôn ngữ gốc tài liệu`, lưu trong `QSettings`) truyền qua `AskWorker.set_language` xuống Tóm tắt, Quiz và Flashcard.

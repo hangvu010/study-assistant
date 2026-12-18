@@ -9,7 +9,13 @@ import re
 
 from study_assistant.llm.prompts import chatml
 from study_assistant.study.brief import extract_json_object
-from study_assistant.study.quiz import _COMMON, MAX_CHUNK_CHARS, grounded, placeholder
+from study_assistant.study.quiz import (
+    _COMMON,
+    MAX_CHUNK_CHARS,
+    grounded,
+    matches_language,
+    placeholder,
+)
 
 _SYSTEM = "Bạn chỉ trả về một đối tượng JSON, không markdown, không giải thích."
 MIN_RUN_WORDS = 6        # ít nhất 6 từ liền nhau, bằng cửa sổ 6 từ mà bộ tô PDF dùng để tìm cụm
@@ -42,8 +48,8 @@ def salvage_citation(citation: str, chunks: list[str]) -> str | None:
     return " ".join(best) if best else None
 
 CONCEPT_GBNF = (
-    r'root ::= "{" ws "\"citation\"" ws ":" ws long "," ws "\"name\"" ws ":" ws name "," ws '
-    r'"\"summary\"" ws ":" ws long "," ws "\"prereq\"" ws ":" ws opt ws "}"'
+    r'root ::= "{" ws "\"name\"" ws ":" ws name "," ws "\"summary\"" ws ":" ws long "," ws '
+    r'"\"citation\"" ws ":" ws long "," ws "\"prereq\"" ws ":" ws opt ws "}"'
     "\n" r'name ::= "\"" [^"\\\n]{2,60} "\""'
     "\n" r'opt ::= "\"" [^"\\\n]{0,60} "\""' + _COMMON
 )
@@ -55,21 +61,28 @@ EXPLAIN_GBNF = (
 )
 
 
-def concept_prompt(chunk: str, goal: str, known: list[str]) -> str:
+def _tutor_lang(lang: str) -> str:
+    if lang == "source":
+        return "theo đúng ngôn ngữ gốc của đoạn tài liệu trên"
+    return "bằng tiếng Việt (giữ nguyên tên nút/thuật ngữ chuyên ngành gốc nếu tài liệu là tiếng Anh)"
+
+
+def concept_prompt(chunk: str, goal: str, known: list[str], lang: str = "vi") -> str:
     goal_line = f"\nMục tiêu của người học: {goal[:200]}" if goal.strip() else ""
     known_line = ("\nCác ý đã có (đừng lặp lại, nhưng có thể chọn một làm tiền đề): "
                   + " | ".join(known[-8:])) if known else ""
     user = (
         f"Đoạn tài liệu:\n{chunk[:MAX_CHUNK_CHARS]}\n\n"
-        "Rút ra MỘT ý chính cần hiểu trong đoạn trên, bằng tiếng Việt. JSON gồm: "
-        "citation (một cụm 8 đến 20 từ chép y hệt từ đoạn, không thêm nhãn hay dấu nháy), name (tên ý, 2 đến 8 từ), "
-        "summary (một câu phát biểu ý đó theo đoạn), prereq (tên một ý đã có cần hiểu trước, "
-        "hoặc chuỗi rỗng)." + goal_line + known_line
+        f"Rút ra MỘT ý chính cần hiểu trong đoạn trên, {_tutor_lang(lang)}. JSON gồm: "
+        "name (tên ý, 2 đến 8 từ), summary (một câu phát biểu chính xác ý đó theo đoạn), "
+        "citation (một cụm 8 đến 20 từ chép y hệt từ đoạn minh họa đúng ý name/summary trên, "
+        "không thêm nhãn hay dấu nháy), prereq (tên một ý đã có cần hiểu trước, hoặc chuỗi rỗng)."
+        + goal_line + known_line
     )
     return chatml(_SYSTEM, user)
 
 
-def parse_concept(raw: str, chunk: str) -> dict | None:
+def parse_concept(raw: str, chunk: str, lang: str = "vi") -> dict | None:
     data = extract_json_object(raw)
     if not isinstance(data, dict):
         return None
@@ -78,6 +91,8 @@ def parse_concept(raw: str, chunk: str) -> dict | None:
     if not isinstance(name, str) or len(name.strip()) < 2 or placeholder(name):
         return None
     if not isinstance(summary, str) or not summary.strip() or placeholder(summary):
+        return None
+    if not matches_language(summary, lang):
         return None
     citation = salvage_citation(citation, [chunk]) if isinstance(citation, str) else None
     if citation is None:
@@ -97,7 +112,7 @@ def clean_thought(text: str) -> str:
 
 
 def explain_prompt(name: str, summary: str, chunks: list[str], previous: str = "",
-                   thought: str = "", chosen: str = "") -> str:
+                   thought: str = "", chosen: str = "", lang: str = "vi") -> str:
     """previous: lời giảng lần trước (khi giảng lại). thought: người học tự giải thích ("nghĩ
     thành lời"). chosen: lựa chọn sai họ vừa bấm. Có thought hoặc chosen thì lời giảng lại phải
     chỉ đúng chỗ hiểu sai đó, vẫn chỉ dựa vào các đoạn."""
@@ -113,7 +128,7 @@ def explain_prompt(name: str, summary: str, chunks: list[str], previous: str = "
         extra += f"\nLựa chọn sai họ vừa bấm: \u201c{clean_thought(chosen)[:200]}\u201d."
     user = (
         f"Các đoạn tài liệu:\n{numbered}\n\n"
-        f"Giảng cho người mới học ý \"{name}\" ({summary[:200]}), bằng tiếng Việt, "
+        f"Giảng cho người mới học ý \"{name}\" ({summary[:200]}), {_tutor_lang(lang)}, "
         "chỉ dựa vào các đoạn trên. JSON gồm: source (số đoạn dùng nhiều nhất), "
         "citation (một cụm 8 đến 20 từ chép y hệt từ đoạn đó, không thêm nhãn hay dấu nháy), explanation (2 đến 4 câu, "
         "một bước một ý, không thêm điều đoạn không nói), example (một ví dụ hoặc so sánh đời thường "
@@ -122,7 +137,7 @@ def explain_prompt(name: str, summary: str, chunks: list[str], previous: str = "
     return chatml(_SYSTEM, user)
 
 
-def parse_explain(raw: str, chunks: list[str]) -> dict | None:
+def parse_explain(raw: str, chunks: list[str], lang: str = "vi") -> dict | None:
     data = extract_json_object(raw)
     if not isinstance(data, dict):
         return None
@@ -131,6 +146,8 @@ def parse_explain(raw: str, chunks: list[str]) -> dict | None:
     if isinstance(source, bool) or not isinstance(source, int) or not 1 <= source <= len(chunks):
         return None
     if not isinstance(explanation, str) or len(explanation.strip()) < 20:
+        return None
+    if not matches_language(explanation, lang):
         return None
     if not isinstance(citation, str):
         return None

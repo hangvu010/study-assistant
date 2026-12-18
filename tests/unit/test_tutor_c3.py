@@ -427,3 +427,36 @@ def test_ungrounded_reexplanation_is_still_rejected(conn):
     tutor.answer(wrong(tutor), thought="hiểu sai")
     nxt = tutor.next()                                       # giảng lại bị loại: đi tiếp, không bịa
     assert not nxt["lesson"] or not nxt["lesson"]["retry"]
+
+
+def test_practice_in_active_lesson_prioritizes_session_weak_and_filters_unrelated_srs(conn):
+    doc = seed_document(conn)
+    # Thêm 6 mục SRS cũ từ tab Quiz/Flashcard (gồm 1 mục không gắn ý, 5 mục của Hàng đợi).
+    db.save_study_set(conn, doc, "cards", [
+        {"front": "Mục lạc", "back": "không khớp", "citation": "không có trong tài liệu"},
+    ])
+    db.save_study_set(conn, doc, "quiz", [
+        {
+            "question": f"Câu hàng đợi số {i}?",
+            "choices": ["A1", "B1", "C1", "D1"],
+            "answer": 0,
+            "explanation": "FIFO",
+            "citation": TEXTS[1][:40],
+        }
+        for i in range(5)
+    ])
+    tutor = make(conn)
+    snap = finish_probe(tutor, tutor.start(doc, ""))
+    stack_id = next(item["id"] for item in snap["plan"] if item["name"] == "Ngăn xếp")
+    snap = tutor.confirm_plan([stack_id])
+    assert snap["phase"] == "teach"
+    # Trả lời sai cả 2 lần để Ngăn xếp thành ý yếu.
+    tutor.answer(wrong(tutor))
+    tutor.next()
+    tutor.answer(wrong(tutor))
+    snap = tutor.next()
+    assert snap["phase"] == "practice"
+    # Ý yếu của buổi học phải có mặt, không bị 6 câu SRS cũ của ý khác đẩy ra ngoài.
+    assert any(q.get("concept_id") == stack_id and q.get("srs_id") is None for q in tutor.questions)
+    # Không kéo mục lạc (concept_id=None) hoặc ý không chọn trong Kế hoạch.
+    assert all(q.get("concept_id") == stack_id for q in tutor.questions)

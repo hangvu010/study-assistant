@@ -64,14 +64,20 @@ class Tutor:
     def __init__(self, conn, complete: Complete, retrieve: Retrieve | None = None,
                  today: Callable[[], dt.date] = dt.date.today,
                  stop: Callable[[], bool] | None = None,
-                 on_step: Callable[[str], None] | None = None):
+                 on_step: Callable[[str], None] | None = None,
+                 lang: Callable[[], str] | str = "vi"):
         self.conn = conn
         self.complete = complete
         self.retrieve = retrieve
         self.today = today
         self.stop = stop or (lambda: False)
         self.on_step = on_step or (lambda text: None)   # báo giao diện đang làm gì
+        self._lang_source = lang
         self._reset(None, "")
+
+    def _lang(self) -> str:
+        val = self._lang_source() if callable(self._lang_source) else self._lang_source
+        return val if val in ("vi", "source") else "vi"
 
     # ---------- trạng thái ----------
 
@@ -202,12 +208,14 @@ class Tutor:
         return chunks[:limit] if limit else chunks
 
     def _question(self, chunk: str, focus: str, avoid: list[str]) -> dict | None:
+        lang = self._lang()
+
         def parse(raw):
-            item = _quiz_item(extract_json_object(raw), [chunk])
+            item = _quiz_item(extract_json_object(raw), [chunk], lang=lang)
             if item is None or any(similar(item["question"], old) for old in avoid):
                 return None
             return shuffle_choices(item)
-        return self._call(_quiz_prompt(chunk, avoid, focus), QUIZ_GBNF, parse,
+        return self._call(_quiz_prompt(chunk, avoid, focus, lang=lang), QUIZ_GBNF, parse,
                           "Đang soạn câu hỏi")
 
     # ---------- Đo ----------
@@ -231,7 +239,8 @@ class Tutor:
             if self.stop():
                 break
             chunk = texts.get(concept["chunk_id"]) or chunks[0][1]
-            item = self._question(chunk, concept["citation"], avoid)
+            focus = f"{concept['name']} — {concept['summary']}. Căn cứ: {concept['citation']}"
+            item = self._question(chunk, focus, avoid)
             if item is not None:
                 avoid.append(item["question"])
                 self.questions.append(self._quiz_entry(item, concept["id"]))
@@ -250,9 +259,10 @@ class Tutor:
             chunk_id, text = chunks[index]
             tried += 1
             known = [c["name"] for c in found]
-            concept = self._call(prompts.concept_prompt(text, self.goal, known),
+            lang = self._lang()
+            concept = self._call(prompts.concept_prompt(text, self.goal, known, lang=lang),
                                  prompts.CONCEPT_GBNF,
-                                 lambda raw, t=text: prompts.parse_concept(raw, t),
+                                 lambda raw, t=text, l=lang: prompts.parse_concept(raw, t, lang=l),
                                  f"Đang rút ý chính ({len(found) + 1}/{MAX_CONCEPTS})")
             if concept is None or any(similar(concept["name"], k, 0.6) for k in known):
                 continue
@@ -394,20 +404,25 @@ class Tutor:
         concept = self._concept(cid)
         ranked = self._ranked_chunks(f"{concept['name']}. {concept['summary']}")
         own = [c for c in ranked if c[0] == concept["chunk_id"]]
-        picked = (own + [c for c in ranked if c[0] != concept["chunk_id"]])[:3]
+        picked = (own + [c for c in ranked if c[0] != concept["chunk_id"]])[:2]
         if not picked:
             return False
         texts = [text for _, text in picked]
+        lang = self._lang()
         lesson = self._call(prompts.explain_prompt(concept["name"], concept["summary"], texts,
-                                                   previous, thought, chosen),
-                            prompts.EXPLAIN_GBNF, lambda raw: prompts.parse_explain(raw, texts),
+                                                   previous, thought, chosen, lang=lang),
+                            prompts.EXPLAIN_GBNF,
+                            lambda raw, l=lang: prompts.parse_explain(raw, texts, lang=l),
                             f"Đang soạn lời giảng: {concept['name']}")
         if lesson is None:
             return False
         source_id = picked[lesson["source"] - 1][0]
         avoid = [q["text"] for q in self.questions]
-        check = self._question(texts[lesson["source"] - 1], lesson["citation"], avoid) \
-            or self._question(texts[0], concept["citation"], avoid)
+        check_focus = (
+            f"{concept['name']}: {lesson['explanation'][:180]}. Căn cứ: {lesson['citation']}"
+        )
+        check = self._question(texts[lesson["source"] - 1], check_focus, avoid) \
+            or self._question(texts[0], f"{concept['name']} — {concept['citation']}", avoid)
         self.lesson = {"concept_id": cid, "name": concept["name"], "explanation":
                        lesson["explanation"], "example": lesson["example"],
                        "citation": lesson["citation"], "chunk_ids": [source_id],
@@ -431,29 +446,21 @@ class Tutor:
 
     # ---------- Luyện ----------
 
-    def _start_practice(self) -> None:
-        self.phase = "practice"
-        self.lesson = None
-        today = self.today()
-        store.sync_srs(self.conn, self.document_id, today)
-        items: list[dict] = []
-        for due in store.due_items(self.conn, self.document_id, today, limit=PRACTICE_MAX):
-            item = due["item"]
-            if due["kind"] == "quiz":
-                entry = self._quiz_entry(item, due["concept_id"], due["srs_id"])
-            else:
-                entry = {"kind": "card", "text": item["front"], "back": item["back"],
-                         "choices": list(CARD_GRADES), "citation": item.get("citation", ""),
-                         "concept_id": due["concept_id"], "srs_id": due["srs_id"]}
-            entry["review"] = due["review"]
-            items.append(entry)
-        # Ý còn yếu: nhờ model soạn câu MỚI (cùng khuôn GBNF, cùng kiểm cụm căn cứ nguyên văn,
-        # cùng bộ lọc trùng với các câu đã hỏi). Chỉ khi model không soạn được mới dùng lại câu
-        # cũ đã sai, đảo vị trí lựa chọn.
-        rng = random.Random(len(self.weak))
-        texts = dict(self._chunks())
+    def _srs_entry(self, due: dict) -> dict:
+        item = due["item"]
+        if due["kind"] == "quiz":
+            entry = self._quiz_entry(item, due["concept_id"], due["srs_id"])
+        else:
+            entry = {"kind": "card", "text": item["front"], "back": item["back"],
+                     "choices": list(CARD_GRADES), "citation": item.get("citation", ""),
+                     "concept_id": due["concept_id"], "srs_id": due["srs_id"]}
+        entry["review"] = due["review"]
+        return entry
+
+    def _add_weak_items(self, items: list[dict], weak_ids: list[int],
+                        texts: dict[int, str]) -> int:
         reused = 0
-        for cid in self.weak:
+        for cid in weak_ids:
             if len(items) >= PRACTICE_MAX:
                 break
             concept = self._concept(cid)
@@ -472,6 +479,35 @@ class Tutor:
             elif self.asked.get(cid):
                 items.append({**rotate_choices(self.asked[cid][-1]), "fresh": False})
                 reused += 1
+        return reused
+
+    def _start_practice(self) -> None:
+        self.phase = "practice"
+        self.lesson = None
+        today = self.today()
+        store.sync_srs(self.conn, self.document_id, today)
+        selected_ids = {item["id"] for item in self.plan if item.get("selected")}
+        due_rows = store.due_items(self.conn, self.document_id, today, limit=PRACTICE_MAX)
+        items: list[dict] = []
+        rng = random.Random(len(self.weak))
+        texts = dict(self._chunks())
+        if selected_ids:
+            # Buổi học có chọn ý: ưu tiên luyện các ý yếu vừa học, rồi mới bổ sung SRS thuộc
+            # đúng các ý đã chọn để quiz/thẻ cũ không đẩy ý vừa học ra ngoài.
+            ordered_weak = [cid for cid in self.weak if cid in selected_ids] + [
+                cid for cid in self.weak if cid not in selected_ids
+            ]
+            reused = self._add_weak_items(items, ordered_weak, texts)
+            for due in due_rows:
+                if len(items) >= PRACTICE_MAX:
+                    break
+                if due["concept_id"] in selected_ids:
+                    items.append(self._srs_entry(due))
+        else:
+            # Người học bỏ trống kế hoạch để ôn bài cũ: lấy SRS tới hạn rồi đến ý yếu.
+            for due in due_rows:
+                items.append(self._srs_entry(due))
+            reused = self._add_weak_items(items, self.weak, texts)
         if reused:
             self.notice = (f"Model chưa soạn được câu mới cho {reused} ý, đã dùng lại câu cũ "
                            "với lựa chọn đảo vị trí.")

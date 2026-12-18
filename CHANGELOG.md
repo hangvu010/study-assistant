@@ -24,6 +24,7 @@ Kết quả đo trên Windows 11 / GTX 1650 Max-Q (`19/12/2026`, nhánh `wip/pha
 - `pytest tests/unit/test_qa_fixes.py -q`: **10 passed in 6.12 s**.
 - `pytest -m "not model" -q`: **218 passed, 5 deselected in 33.88 s**; `ruff check src tests scripts`: sạch.
 - `pytest -m model -s`: **5 passed, 218 deselected in 64.59 s** (`ingest_seconds_4_pages = 10.87`, `chunks = 6`, `page_correct = 10/10`, `refused_correctly = 3/3`, `wrongly_refused = 0`, `peak_rss_mb = 2253`).
+- Benchmark đối chứng `Qwen3-1.7B-Q4_K_M` (`1,107.4 MB`) vs `Qwen3-4B-Q4_K_M` (`2,497.3 MB`) qua `SA_LLM_PATH` trên `CL1–CL8` (`Tutorial 1 (UI).pdf`): cả hai chạy full GPU Vulkan (`fell_back_to_cpu = False`); `1.7B` đạt `load = 6.12 s`, `peak_rss_mb = 2,429`, `total_ms` trung vị ~`4.9 s`; `4B` đạt `load = 8.01 s`, `peak_rss_mb = 3,010`, `total_ms` trung vị ~`8.1 s`. `4B` thắng rõ ở `CL7` (hết bịa nút UI & trích đúng `p.9–10`), `CL6` (dọn sạch tiêu đề lặp), `CL3` (mượt hơn), `CL4` (trích gọn `[2]`); nhưng `1.7B` thắng ở `CL1` (đủ bước `Work Weeks` hơn) và `CL5` (`4B` dịch nhầm `Friday` → `Thứ Năm`). Giữ `1.7B` làm mặc định và dùng `SA_LLM_PATH` cho `4B`.
 
 ### 19/12/2026: sửa nhiễu BM25 chéo ngôn ngữ Việt–Anh, tách tiêu đề PDF fake-bold và siết prompt chống gộp mục
 

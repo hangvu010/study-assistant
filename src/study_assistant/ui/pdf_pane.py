@@ -82,9 +82,11 @@ class PdfPane(QWidget):
             buf.setData(QByteArray(pdf_bytes))
             buf.open(QIODevice.OpenModeFlag.ReadOnly)
             self._buffer = buf
-            error = self._document.load(buf)
+            # Overload load(QIODevice) của PySide6 trả None thay vì Error -> đọc self._document.error().
+            self._document.load(buf)
         else:
-            error = self._document.load(load_path)
+            self._document.load(load_path)
+        error = self._document.error()
         if error != QPdfDocument.Error.None_ or self._document.pageCount() < 1:
             self.show_text("Không mở được PDF", path)
             return

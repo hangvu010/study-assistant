@@ -195,14 +195,22 @@ def test_bug11_cpu_override_skips_vulkan_probe(monkeypatch):
 def test_bug12_pdf_pane_cleans_old_temp_dir(qtbot, sample_pdf):
     import tempfile
 
+    from PySide6.QtPdf import QPdfDocument
+
     temp_root = Path(tempfile.gettempdir())
     before = {p.name for p in temp_root.glob("sa-pdf-*")}
     pane = PdfPane()
     qtbot.addWidget(pane)
     pane.open_at(str(sample_pdf), 1, "Ngăn xếp")
+    assert pane._document.error() == QPdfDocument.Error.None_
     assert pane._document.pageCount() == 4
+    assert not pane._view.isHidden()
+    assert pane._note.isHidden()
     pane.open_at(str(sample_pdf), 2, "Hàng đợi")
+    assert pane._document.error() == QPdfDocument.Error.None_
     assert pane._document.pageCount() == 4
+    assert not pane._view.isHidden()
+    assert pane._note.isHidden()
     after = {p.name for p in temp_root.glob("sa-pdf-*")}
     assert after - before == set()
     pane.cleanup_temp()

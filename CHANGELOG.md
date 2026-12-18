@@ -4,6 +4,15 @@
 
 ## [Chưa phát hành]
 
+### 19/12/2026: sửa lỗi `PdfPane` báo "Không mở được PDF" khi mở nguồn qua `QBuffer`
+
+1. **Nguyên nhân & sửa (`ui/pdf_pane.py`).** Trong PySide6 `6.12`, overload `QPdfDocument.load(QIODevice)` trả về `None` thay vì `QPdfDocument.Error`, khiến điều kiện `error != QPdfDocument.Error.None_` luôn báo lỗi `"Không mở được PDF"` cho mọi luồng xem nguồn (chat cũ, trích dẫn, Quiz, Flashcard, Học cùng trợ lý). Đổi sang đọc `self._document.error()` cho cả hai nhánh `load(buf)` và `load(path)`.
+2. **Tăng cường test (`tests/unit/test_qa_fixes.py`).** Kiểm tra `self._document.error() == QPdfDocument.Error.None_`, `not pane._view.isHidden()`, `pane._note.isHidden()` trong `test_bug12_pdf_pane_cleans_old_temp_dir`.
+
+Kết quả đo trên Windows 11 (`19/12/2026`, nhánh `wip/phase5-qa-fixes`):
+- Kiểm chứng trực tiếp `Tutorial 1 (UI).pdf` (tr.5–6): `error = Error.None_`, `pages = 20`, `view_hidden = False`, `note_hidden = True`, `current_page_1based = 5`.
+- `pytest tests/unit/test_qa_fixes.py tests/ui/ -q`: **56 passed in 32.24 s**; `ruff check src tests scripts`: sạch.
+
 ### 19/12/2026: khắc phục 12 phát hiện QA inside-out (`BUG-01..BUG-12` & `CL6` mục lục)
 
 1. **Độ tin cậy nguồn & tóm tắt (`ui/workers.py`, `storage/db.py`, `study/brief.py`, `retrieval/pipeline.py`).**

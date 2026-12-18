@@ -181,3 +181,20 @@ def test_theme_toggle_recolors_chat(qtbot, tmp_path):
     window.apply_theme_name("light")
     assert window.chat._palette is LIGHT
     window.close()
+
+
+def test_corrupt_cached_brief_shows_empty_and_refresh_button(qtbot, tmp_path):
+    path = tmp_path / "corrupt_brief.db"
+    window = _window(qtbot, path, document=True)
+    db.save_brief(
+        window.conn, 1, "2 đến 4 câu tiếng Việt",
+        ["Câu hỏi 1: A?", "Câu hỏi 2: B?", "Câu hỏi 3: C?"],
+    )
+    window.documents.setCurrentRow(0)
+    assert window.summary_state.state == "empty"
+    window._show_brief({"summary": "Tóm tắt thật về tài liệu.", "questions": ["A?", "B?", "C?"]})
+    assert window.summary_state.state == "content"
+    assert window.summary_refresh_btn.isEnabled()
+    window.summary_refresh_btn.click()
+    assert window.summary_state.state == "loading"
+    window.close()

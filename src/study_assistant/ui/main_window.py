@@ -38,6 +38,7 @@ from study_assistant.core.model_manager import ModelManager
 from study_assistant.ingest import service
 from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
+from study_assistant.study.brief import clean_question, is_valid_brief
 from study_assistant.tutor import store as tutor_store
 from study_assistant.ui.chat_view import ChatView, timing_line
 from study_assistant.ui.icons import icon
@@ -76,6 +77,7 @@ class MainWindow(QMainWindow):
     ask_requested = Signal(int, str)
     warmup_requested = Signal()
     summarize_requested = Signal(int)
+    resummarize_requested = Signal(int)
     quiz_requested = Signal(int, int)
     cards_requested = Signal(int, int)
     tutor_start_requested = Signal(int, str)
@@ -241,6 +243,8 @@ class MainWindow(QMainWindow):
         self.summary_title = QLabel("")
         self.summary_title.setObjectName("ViewTitle")
         self.summary_title.setWordWrap(True)
+        self.summary_refresh_btn = QPushButton("Viết lại tóm tắt")
+        self.summary_refresh_btn.setToolTip("Tạo lại bản tóm tắt và 3 câu hỏi gợi ý từ đầu")
         self.summary_label = QLabel("")
         self.summary_label.setObjectName("Summary")
         self.summary_label.setWordWrap(True)
@@ -250,7 +254,10 @@ class MainWindow(QMainWindow):
         summary = QVBoxLayout(summary_page)
         summary.setContentsMargins(SPACE.xl, SPACE.lg, SPACE.xl, SPACE.lg)
         summary.setSpacing(SPACE.md)
-        summary.addWidget(self.summary_title)
+        summary_head = QHBoxLayout()
+        summary_head.addWidget(self.summary_title, 1)
+        summary_head.addWidget(self.summary_refresh_btn)
+        summary.addLayout(summary_head)
         summary.addWidget(self.summary_label)
         summary.addWidget(_section("Hỏi tiếp từ tóm tắt"))
         for _index in range(3):
@@ -373,6 +380,10 @@ class MainWindow(QMainWindow):
             self.ask_worker.device_ready.connect(self._on_device)
         if hasattr(self.ask_worker, "brief_ready"):
             self.summarize_requested.connect(self.ask_worker.summarize)
+            if hasattr(self.ask_worker, "resummarize"):
+                self.resummarize_requested.connect(self.ask_worker.resummarize)
+            else:
+                self.resummarize_requested.connect(self.ask_worker.summarize)
             self.ask_worker.brief_ready.connect(self._show_brief)
         if hasattr(self.ask_worker, "quiz_ready"):
             self.quiz_requested.connect(self.ask_worker.make_quiz)
@@ -420,6 +431,7 @@ class MainWindow(QMainWindow):
             button.clicked.connect(lambda _checked=False, b=button: self._ask_text(b.text()))
         self.chat_state.action_clicked.connect(self._empty_action)
         self.summary_state.action_clicked.connect(self._request_summary)
+        self.summary_refresh_btn.clicked.connect(self._request_resummary)
         self.quiz_state.action_clicked.connect(self._request_quiz)
         self.cards_state.action_clicked.connect(self._request_cards)
 
@@ -449,6 +461,7 @@ class MainWindow(QMainWindow):
         self.cards_btn.setIcon(icon("layers", p.accent_text))
         self.tutor_btn.setIcon(icon("graduation-cap", p.accent_text))
         self.tutor_cancel_btn.setIcon(icon("square", p.text))
+        self.summary_refresh_btn.setIcon(icon("refresh-cw", p.text))
         self.tutor_pane.source_btn.setIcon(icon("book-open", p.text))
         for index, name in enumerate(("message-square", "file-text", "list-checks", "layers",
                                       "graduation-cap")):
@@ -527,6 +540,7 @@ class MainWindow(QMainWindow):
             self._add_pdf()
 
     def _show_brief(self, brief: dict):
+        self.summary_refresh_btn.setEnabled(self._selected_document() is not None)
         if brief.get("error"):
             self.summary_state.set_error(f"Không viết được tóm tắt: {brief['error']}", retry=True)
             self.summary_label.setText("")
@@ -535,7 +549,8 @@ class MainWindow(QMainWindow):
         self.summary_label.setText(brief.get("summary") or "")
         has_any = False
         for index in range(3):
-            text = questions[index] if index < len(questions) else ""
+            raw_q = questions[index] if index < len(questions) else ""
+            text = clean_question(raw_q) if raw_q else ""
             for buttons in (self.suggest_buttons, self.summary_question_buttons):
                 buttons[index].setText(text)
                 buttons[index].setVisible(bool(text))
@@ -572,8 +587,17 @@ class MainWindow(QMainWindow):
         document_id = self._selected_document()
         if document_id is None:
             return
+        self.summary_refresh_btn.setEnabled(False)
         self.summary_state.set_loading(f"Đang viết tóm tắt cho {self._selected_title()}...")
         self.summarize_requested.emit(int(document_id))
+
+    def _request_resummary(self):
+        document_id = self._selected_document()
+        if document_id is None:
+            return
+        self.summary_refresh_btn.setEnabled(False)
+        self.summary_state.set_loading(f"Đang viết lại tóm tắt cho {self._selected_title()}...")
+        self.resummarize_requested.emit(int(document_id))
 
     def _request_quiz(self):
         document_id = self._selected_document()
@@ -720,6 +744,7 @@ class MainWindow(QMainWindow):
         self.quiz_btn.setEnabled(has_doc)
         self.cards_btn.setEnabled(has_doc)
         self.tutor_btn.setEnabled(has_doc)
+        self.summary_refresh_btn.setEnabled(has_doc)
         title = self._selected_title()
         for label in (self.quiz_doc, self.cards_doc, self.tutor_doc):
             label.setText(f"Từ: {title}" if has_doc else "")
@@ -732,13 +757,13 @@ class MainWindow(QMainWindow):
         self._reset_tutor(document_id)
         self.summary_title.setText(title)
         brief = db.get_brief(self.conn, document_id)
-        if brief:
+        if is_valid_brief(brief):
             self._show_brief(brief)
         elif self._brief_doc != document_id:
             self.summary_state.set_empty(
                 "Chưa có tóm tắt",
                 "Tóm tắt và ba câu hỏi gợi ý được viết ngay sau khi nạp tài liệu.",
-                "Viết tóm tắt")
+                "Viết lại tóm tắt")
         if not db.latest_study_set(self.conn, document_id, "quiz"):
             self.quiz_state.set_empty("Chưa có quiz",
                                       "Bấm Tạo quiz để có câu trắc nghiệm bám đúng chữ trong "

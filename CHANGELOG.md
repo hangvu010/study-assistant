@@ -4,6 +4,16 @@
 
 ## [Chưa phát hành]
 
+### 18/12/2026: sửa trang Tóm tắt (hết lỗi chữ mẫu, thêm GBNF và nút viết lại)
+
+1. **Chống chép chữ mẫu & ép cấu trúc JSON (`study/brief.py`).** Thêm ngữ pháp `BRIEF_GBNF`, bỏ ví dụ giả `"2 đến 4 câu tiếng Việt"` khỏi prompt, lấy tối đa 6 đoạn rải đều toàn tài liệu (`spread_order`) thay vì 6 đoạn đầu.
+2. **Lọc placeholder & tự tạo lại bản cache hỏng.** Thêm `is_placeholder_summary`, `is_placeholder_question`, `clean_question` (bỏ tiền tố `"Câu hỏi 1:"`), và `is_valid_brief`. `summarize_document(..., force=False)` tự bỏ qua bản cache chứa chữ mẫu (như `"2 đến 4 câu tiếng Việt"`), đồng thời hỗ trợ `force=True` để viết lại.
+3. **Nút "Viết lại tóm tắt" trên giao diện (`ui/main_window.py`, `ui/workers.py`).** Thêm slot `AskWorker.resummarize` (`max_tokens=500`, truyền `grammar=BRIEF_GBNF`), nút `summary_refresh_btn` cùng hàng tiêu đề tóm tắt, và bỏ qua cache lỗi khi chọn tài liệu.
+
+Kết quả đo trên Windows 11 (`18/12/2026`, nhánh `wip/phase1-fixes`):
+- `pytest tests/unit/test_brief.py tests/ui/test_redesign.py -q`: **25 passed in 28.05 s**.
+- `pytest -m "not model" -q`: **181 passed, 5 deselected in 37.79 s** (gồm `test_scale.py` 1.25 và 1.5 không `clipped`); `ruff check .`: sạch.
+
 ### 18/12/2026: sửa lỗi console Windows cp1252 và font offscreen
 
 1. **In UTF-8 trên console Windows (`cp1252`).** Đặt `reconfigure(encoding="utf-8", errors="replace")` cho `sys.stdout` và `sys.stderr` trong 7 script (`scripts/ui_scale_shots.py`, `scripts/tutor_shots.py`, `scripts/tutor_c3_shots.py`, `scripts/tutor_c3_ui_shots.py`, `scripts/bench_tutor.py`, `scripts/bench_study.py`, `scripts/ui_smoke.py`). Cập nhật `tests/ui/test_scale.py` ép `"PYTHONIOENCODING": "cp1252"` để luôn kiểm tra trường hợp này và đọc output bằng `encoding="utf-8", errors="replace"`.

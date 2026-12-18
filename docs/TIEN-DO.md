@@ -27,6 +27,7 @@ Cập nhật mỗi lần đẩy `main`. Hash điền sau khi commit, trước kh
 - C3. Sửa hạn chế chế độ trợ lý: nút Hủy hoàn tác và không ghi buổi đã lưu; khôi phục đúng pha/câu khi mở lại app (`state_json`); gắn `concept_id` cho quiz/thẻ (heuristic + migration); câu luyện mới cho ý yếu (GBNF, căn cứ, khử trùng, fallback có báo); ô nghĩ thành lời để giảng lại nhắm chỗ hiểu sai; điều tra bộ test chậm (nguyên nhân: test model thật bị tranh CPU, không phải mã trợ lý). Ảnh `docs/screenshots/tutor-c3-*.png` (cửa sổ thật, model giả; lần model thật bị OOM 08/12 00:07 UTC+7). Bộ test đầy đủ: 179 passed (190,53 s, máy tương đối rảnh, load lúc bắt đầu 2,42); ruff sạch. Chi tiết `docs/14-hoc-cung-tro-ly.md`. Commit: xem `git log` nhánh `main` (b1fd470).
 
 - D1 (Bước 1/Giai đoạn 1, `18/12/2026`, nhánh `wip/phase1-fixes`): Sửa lỗi in UTF-8 trên console Windows (`cp1252`) ở 7 script và nạp `QT_QPA_FONTDIR` khi chạy Qt `offscreen` trên Windows. Bộ test `not model` trên Windows 11: **174 passed, 5 deselected in 38.01 s** (gồm `tests/ui/test_scale.py`: 4 passed); `ruff check .` sạch.
+- D2 (Bước 2/Giai đoạn 1, `18/12/2026`, nhánh `wip/phase1-fixes`): Sửa trang Tóm tắt (thêm `BRIEF_GBNF`, bỏ chữ mẫu trong prompt, lọc placeholder + tiền tố `Câu hỏi 1:`, rải đều chunk toàn tài liệu, tự làm mới cache hỏng, thêm nút `Viết lại tóm tắt`). Bộ test `not model` trên Windows 11: **181 passed, 5 deselected in 37.79 s**; `ruff check .` sạch.
 
 ## Đang làm
 

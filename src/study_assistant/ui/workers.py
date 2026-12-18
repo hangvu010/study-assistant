@@ -102,19 +102,28 @@ class AskWorker(QObject):
         except Exception as exc:  # noqa: BLE001 - thiếu model không được làm sập cửa sổ
             self.warmup_done.emit(f"Không khởi động được mô hình: {exc}")
 
-    @Slot(int)
-    def summarize(self, document_id: int):
+    def _summarize(self, document_id: int, *, force: bool = False):
         # Cùng luồng với ask để Llama không bị gọi từ luồng nạp.
         try:
-            def complete(prompt: str) -> str:
-                text, _stats = self._models.get_llm().generate(prompt, max_tokens=400)
+            def complete(prompt: str, grammar: str | None = None) -> str:
+                text, _stats = self._models.get_llm().generate(
+                    prompt, max_tokens=500, grammar=grammar)
                 return text
 
             with self._models.hold():
-                brief = summarize_document(self._connection(), document_id, complete)
+                brief = summarize_document(
+                    self._connection(), document_id, complete, force=force)
             self.brief_ready.emit(brief or {"summary": "", "questions": []})
         except Exception as exc:  # noqa: BLE001
             self.brief_ready.emit({"summary": "", "questions": [], "error": str(exc)})
+
+    @Slot(int)
+    def summarize(self, document_id: int):
+        self._summarize(document_id, force=False)
+
+    @Slot(int)
+    def resummarize(self, document_id: int):
+        self._summarize(document_id, force=True)
 
     def _complete(self, prompt: str, grammar: str | None = None, max_tokens: int = 450) -> str:
         # Giữ khóa model từng lần gọi (vài giây), không giữ suốt cả bộ quiz: luồng nạp tài liệu

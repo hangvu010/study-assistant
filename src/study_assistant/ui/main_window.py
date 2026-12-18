@@ -7,6 +7,7 @@ Bố cục (docs/12-giao-dien.md):
 Cách luồng UI nói chuyện với luồng nền: UI phát signal -> Qt chuyển lời gọi
 sang luồng nền -> worker làm xong phát signal -> Qt chuyển về luồng UI để vẽ.
 """
+import datetime as dt
 import html
 import json
 from pathlib import Path
@@ -39,6 +40,7 @@ from study_assistant.ingest import service
 from study_assistant.ingest.loaders import supported_suffixes
 from study_assistant.storage import db
 from study_assistant.study.brief import clean_question, is_valid_brief
+from study_assistant.tutor import srs
 from study_assistant.tutor import store as tutor_store
 from study_assistant.ui.chat_view import ChatView, timing_line
 from study_assistant.ui.icons import icon
@@ -436,6 +438,8 @@ class MainWindow(QMainWindow):
         self.tutor_pane.source_requested.connect(self._show_tutor_source)
         self.tutor_state.action_clicked.connect(self._request_tutor)
         self.cards_btn.clicked.connect(self._request_cards)
+        self.study_pane.source_requested.connect(self._show_study_source)
+        self.study_pane.card_rated.connect(self._rate_card)
         self.documents.itemClicked.connect(self._load_saved_study)
         self.documents.currentItemChanged.connect(self._on_document_changed)
         self.documents.itemChanged.connect(self._on_document_check_changed)
@@ -527,6 +531,18 @@ class MainWindow(QMainWindow):
         lang = self.output_language()
         QSettings("StudyAssistant", "StudyAssistant").setValue("output_language", lang)
         self.language_changed.emit(lang)
+        document_id = self._selected_document()
+        if document_id is not None:
+            brief = db.get_brief(self.conn, int(document_id), lang=lang)
+            if is_valid_brief(brief, lang=lang):
+                self._show_brief(brief)
+            else:
+                self._brief_doc = None
+                self.summary_state.set_empty(
+                    "Chưa có tóm tắt",
+                    "Chưa có bản tóm tắt theo ngôn ngữ vừa chọn. Bấm Viết lại tóm tắt để tạo.",
+                    "Viết lại tóm tắt",
+                )
 
     def current_notebook(self) -> int | None:
         return self.notebook_box.currentData()
@@ -812,8 +828,9 @@ class MainWindow(QMainWindow):
         document_id = int(self._selected_document())
         self._reset_tutor(document_id)
         self.summary_title.setText(title)
-        brief = db.get_brief(self.conn, document_id)
-        if is_valid_brief(brief):
+        lang = self.output_language()
+        brief = db.get_brief(self.conn, document_id, lang=lang)
+        if is_valid_brief(brief, lang=lang):
             self._show_brief(brief)
         elif self._brief_doc != document_id:
             self.summary_state.set_empty(
@@ -952,6 +969,66 @@ class MainWindow(QMainWindow):
                 "Model trả về thẻ không trích được nguyên văn từ tài liệu nên app đã bỏ. "
                 "Thử tạo lại.", "Tạo lại")
             self.status.setText("Không có thẻ.")
+
+    def _show_study_source(self, item: dict) -> None:
+        """Mở đúng đoạn/trang nguồn cho câu quiz hoặc flashcard đang xem."""
+        document_id = self._selected_document()
+        if document_id is None or not isinstance(item, dict):
+            return
+        chunk_id = item.get("chunk_id")
+        src = None
+        if chunk_id:
+            src = db.get_sources(self.conn, [int(chunk_id)]).get(int(chunk_id))
+        if src is None:
+            cite = " ".join(str(item.get("citation", "")).split()).casefold()
+            if len(cite) >= 8:
+                rows = self.conn.execute(
+                    "SELECT id, text FROM chunks WHERE document_id = ? ORDER BY ord",
+                    (int(document_id),),
+                ).fetchall()
+                for row in rows:
+                    if cite in " ".join(str(row["text"]).split()).casefold():
+                        src = db.get_sources(self.conn, [int(row["id"])]).get(int(row["id"]))
+                        break
+        if src is None:
+            self.status.setText("Không tìm thấy đoạn nguồn của mục này.")
+            return
+        caption = citation_caption(
+            path=src.path, title=src.document_title, locator=src.locator,
+            page_start=src.page_start, page_end=src.page_end,
+        )
+        quote = str(item.get("citation") or src.text)
+        self._show_source_location(
+            caption, src.path, src.page_start, quote, page_end=src.page_end,
+        )
+
+    def _rate_card(self, card_index: int, quality: int) -> None:
+        """Chấm mức nhớ SM-2 trực tiếp từ tab Flashcard (dùng chung bảng srs_items)."""
+        document_id = self._selected_document()
+        if document_id is None:
+            return
+        latest = db.latest_study_set_row(self.conn, int(document_id), "cards")
+        if latest is None:
+            return
+        study_set_id, _cards = latest
+        today = dt.date.today()
+        tutor_store.sync_srs(self.conn, int(document_id), today)
+        row = self.conn.execute(
+            "SELECT id, ease, interval, reps FROM srs_items"
+            " WHERE study_set_id = ? AND item_index = ?",
+            (study_set_id, card_index),
+        ).fetchone()
+        if row is None:
+            return
+        updated = srs.review(
+            srs.Review(row["ease"], row["interval"], row["reps"]),
+            int(quality),
+            today,
+        )
+        tutor_store.save_review(self.conn, int(row["id"]), updated)
+        msg = f"Đã lưu SM-2: ôn lại sau {updated.interval} ngày (ease {updated.ease})."
+        self.study_pane.set_card_review_status(msg)
+        self.status.setText(msg)
 
     def _on_failed(self, message: str):
         """Lỗi hiện ngay tại chỗ đang làm, không bật hộp thoại chặn màn hình."""
@@ -1168,6 +1245,7 @@ class MainWindow(QMainWindow):
         self._reload_history()
 
     def closeEvent(self, event):
+        self.pdf_pane.cleanup_temp()
         self.ingest_worker.request_cancel()
         if self.ask_worker is not self.ingest_worker:
             self.ask_worker.request_cancel()

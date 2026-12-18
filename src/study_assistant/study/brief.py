@@ -85,13 +85,17 @@ def is_placeholder_question(text: str) -> bool:
     return norm in _QUESTION_PLACEHOLDERS
 
 
-def is_valid_brief(brief: dict | None) -> bool:
+def is_valid_brief(brief: dict | None, lang: str = "vi") -> bool:
     """Kiểm tra bản tóm tắt (kể cả bản lưu cũ trong CSDL) có phải nội dung thật không."""
+    from study_assistant.study.quiz import matches_language
+
     if not isinstance(brief, dict):
         return False
     summary = brief.get("summary")
     questions = brief.get("questions")
     if not isinstance(summary, str) or is_placeholder_summary(summary):
+        return False
+    if not matches_language(summary, lang):
         return False
     if not isinstance(questions, list) or len(questions) != 3:
         return False
@@ -100,19 +104,23 @@ def is_valid_brief(brief: dict | None) -> bool:
         if not isinstance(item, str):
             return False
         q = clean_question(item)
-        if is_placeholder_question(q):
+        if is_placeholder_question(q) or not matches_language(q, lang):
             return False
         cleaned.append(q)
     return len({q.casefold() for q in cleaned}) == 3
 
 
-def parse_brief(raw: str) -> dict | None:
+def parse_brief(raw: str, lang: str = "vi") -> dict | None:
+    from study_assistant.study.quiz import matches_language
+
     data = extract_json_object(raw)
     if data is None:
         return None
     summary = data.get("summary")
     questions = data.get("questions")
     if not isinstance(summary, str) or is_placeholder_summary(summary):
+        return None
+    if not matches_language(summary, lang):
         return None
     if not isinstance(questions, list) or len(questions) != 3:
         return None
@@ -121,7 +129,7 @@ def parse_brief(raw: str) -> dict | None:
         if not isinstance(item, str):
             return None
         q = clean_question(item)
-        if is_placeholder_question(q):
+        if is_placeholder_question(q) or not matches_language(q, lang):
             return None
         cleaned.append(q)
     if len({q.casefold() for q in cleaned}) != 3:
@@ -166,7 +174,7 @@ def build_brief(chunks: list[str], complete, retries: int = 2, lang: str = "vi")
         return None
     prompt = brief_prompt(chunks, lang=lang)
     for _ in range(retries + 1):
-        parsed = parse_brief(_invoke(complete, prompt, BRIEF_GBNF))
+        parsed = parse_brief(_invoke(complete, prompt, BRIEF_GBNF), lang=lang)
         if parsed is not None:
             return parsed
     return None
@@ -175,10 +183,10 @@ def build_brief(chunks: list[str], complete, retries: int = 2, lang: str = "vi")
 def summarize_document(
     conn, document_id: int, complete, *, force: bool = False, lang: str = "vi",
 ) -> dict | None:
-    """Dùng bản đã lưu nếu hợp lệ (trừ khi force=True). Nếu không, gọi complete và ghi SQLite."""
+    """Dùng bản đã lưu theo ngôn ngữ nếu hợp lệ (trừ khi force=True). Nếu không, tạo và lưu SQLite."""
     if not force:
-        cached = db.get_brief(conn, document_id)
-        if is_valid_brief(cached):
+        cached = db.get_brief(conn, document_id, lang=lang)
+        if is_valid_brief(cached, lang=lang):
             return {
                 "summary": " ".join(cached["summary"].split()),
                 "questions": [clean_question(q) for q in cached["questions"]],
@@ -186,5 +194,5 @@ def summarize_document(
     brief = build_brief(db.chunk_texts(conn, document_id, limit=None), complete, lang=lang)
     if brief is None:
         return None
-    db.save_brief(conn, document_id, brief["summary"], brief["questions"])
+    db.save_brief(conn, document_id, brief["summary"], brief["questions"], lang=lang)
     return brief

@@ -1,6 +1,6 @@
 # Trợ lý học tập cá nhân (Study Assistant)
 
-Ứng dụng desktop kiểu NotebookLM chạy **offline** trên Windows 11, ưu tiên tiếng Việt. Bạn tạo notebook cho từng môn, thả tài liệu bài giảng vào (PDF, DOCX, PPTX, TXT, MD), rồi hỏi đáp. Câu trả lời có trích dẫn tới đúng trang hoặc slide và bấm vào để mở được.
+Ứng dụng desktop kiểu NotebookLM chạy **offline** trên Windows 11, ưu tiên tiếng Việt. Bạn tạo notebook cho từng môn, thả tài liệu bài giảng vào (PDF, DOCX, PPTX), rồi hỏi đáp. Câu trả lời có trích dẫn tới đúng trang hoặc slide và bấm vào để mở được.
 
 Đồ án môn *Phát triển phần mềm ứng dụng trên nền tảng desktop*. Hạn nộp dự kiến: 15/12/2026.
 
@@ -100,7 +100,7 @@ Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) v�
 | Thứ tự | Module | Học được gì |
 |---|---|---|
 | 1 | `ingest/loaders/pdf.py` + `ingest/normalize.py` | Đọc PDF theo trang, NFC tiếng Việt |
-| 2 | `ingest/chunker.py` | Chia đoạn 450/60 theo câu và tiêu đề. `page_start` là trang của phần mới, không phải trang của phần gối |
+| 2 | `ingest/chunker.py` | Chia đoạn 300/50 theo câu và tiêu đề. `page_start` là trang của phần mới, không phải trang của phần gối |
 | 3 | `storage/migrations/0001_init.sql` + `storage/db.py` + `index/fts.py` + `nlp/vi_tokenize.py` | SQLite, FTS5 BM25, tách từ |
 | 4 | `index/embedder.py` + `index/faiss_store.py` + `retrieval/fusion.py` | Vector, cosine, RRF |
 | 5 | `llm/prompts.py` + `llm/engine.py` + `llm/citations.py` + `retrieval/pipeline.py` | Prompt, Qwen3, trích dẫn, từ chối |
@@ -112,7 +112,7 @@ Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) v�
 - Giao diện: PySide6 (Qt 6); việc nặng chạy trong QThread.
 - Đọc tài liệu: PyMuPDF, python-docx, python-pptx.
 - Tìm kiếm lai: BM25 (SQLite FTS5 + tách từ underthesea) kết hợp tìm theo ngữ nghĩa (multilingual-e5-small + FAISS), hợp nhất bằng RRF, có reranker tuỳ chọn.
-- LLM cục bộ: Qwen3-1.7B GGUF Q4_K_M chạy bằng llama.cpp (llama-cpp-python), tắt chế độ thinking.
+- LLM cục bộ: Qwen3-1.7B GGUF Q4_K_M chạy bằng llama.cpp (llama-cpp-python), tắt chế độ thinking (có thể thử model khác bằng biến môi trường `SA_LLM_PATH`).
 - Fine-tune embedding cho tiếng Việt (sau MVP), train trên Kaggle (chính) hoặc Colab.
 - Đóng gói: PyInstaller (onedir), model để ngoài exe.
 

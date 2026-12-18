@@ -4,6 +4,27 @@
 
 ## [Chưa phát hành]
 
+### 19/12/2026: khắc phục 12 phát hiện QA inside-out (`BUG-01..BUG-12` & `CL6` mục lục)
+
+1. **Độ tin cậy nguồn & tóm tắt (`ui/workers.py`, `storage/db.py`, `study/brief.py`, `retrieval/pipeline.py`).**
+   - `BUG-01`: `AskWorker._retrieve` truyền `document_ids=[document_id]` để `Học cùng trợ lý` không kéo chunk của tài liệu khác trong cùng notebook.
+   - `BUG-02` & `BUG-11`: Nâng cấp `document_briefs` sang khóa chính `(document_id, lang)` (tự migration dữ liệu cũ sang `lang='vi'`), kiểm tra `matches_language` cho cả `summary` lẫn `questions`; `AskWorker._summarize` truyền `cancel=self._cancel` và đưa `models.hold()` vào từng lần gọi `generate`.
+   - `CL6`: `_overview_sources` ưu tiên gom danh sách tiêu đề mục (`is_heading`, bỏ trùng và bỏ `[breadcrumb]`, tối đa 40 mục chia đều vào 5 nguồn giữ `chunk_id` thật) thay vì chỉ lấy 5 chunk rải đều ngẫu nhiên.
+2. **Quiz/Flashcard & xem trích dẫn (`study/quiz.py`, `ui/study_pane.py`, `ui/main_window.py`, `ui/pdf_pane.py`).**
+   - `BUG-04`: Gắn `chunk_id` vào từng câu quiz/thẻ, thêm nút `Xem nguồn` mở đúng trang trên `PdfPane`, thêm 3 nút chấm SM-2 (`Quên` / `Khó` / `Nhớ`) ngay dưới mặt sau thẻ (dùng chung bảng `srs_items` với `Học cùng trợ lý`).
+   - `BUG-07` & `BUG-08`: Chuẩn hóa khoảng trắng của `chunk` trong `quiz.grounded`; mở rộng `_CHOICE_LETTER_NOTE` và không trả nguyên câu chứa chữ cái đáp án bị loại trong `clean_explanation`.
+   - `BUG-12`: `PdfPane` đọc bản sao PDF highlight vào RAM qua `QBuffer` và xóa ngay thư mục tạm `sa-pdf-*` (tránh khóa file trên Windows và rò `%TEMP%`), dọn thêm trong `closeEvent`.
+3. **Nạp tài liệu Office, CLI, GPU fallback & README (`ingest/loaders/docx.py`, `pptx.py`, `cli.py`, `llm/gpu_plan.py`, `README.md`).**
+   - `BUG-05` & `BUG-06`: Chuẩn hóa NFC (`normalize_text`) cho DOCX/PPTX; đọc thêm bảng (`tables`) ở DOCX và bảng + group shape + speaker notes ở PPTX.
+   - `BUG-09` & `BUG-10`: `cli.py ask` báo lỗi nếu notebook không tồn tại (thay vì tự tạo notebook ma); bật UTF-8 cho `sys.stderr` và bắt gọn `ValueError`/`FileNotFoundError` ở `add`.
+   - `BUG-11`: `resolve_runtime_plan` bỏ qua `probe_vulkan_log()` khi `SA_VK_DEVICE=cpu`.
+   - `BUG-12`: Sửa `README.md` (`PDF, DOCX, PPTX`, chunk `300/50`, `SA_LLM_PATH`).
+
+Kết quả đo trên Windows 11 / GTX 1650 Max-Q (`19/12/2026`, nhánh `wip/phase5-qa-fixes`):
+- `pytest tests/unit/test_qa_fixes.py -q`: **10 passed in 6.12 s**.
+- `pytest -m "not model" -q`: **218 passed, 5 deselected in 33.88 s**; `ruff check src tests scripts`: sạch.
+- `pytest -m model -s`: **5 passed, 218 deselected in 64.59 s** (`ingest_seconds_4_pages = 10.87`, `chunks = 6`, `page_correct = 10/10`, `refused_correctly = 3/3`, `wrongly_refused = 0`, `peak_rss_mb = 2253`).
+
 ### 19/12/2026: sửa nhiễu BM25 chéo ngôn ngữ Việt–Anh, tách tiêu đề PDF fake-bold và siết prompt chống gộp mục
 
 1. **Tách tiêu đề PDF in đậm giả & giữ nhãn mục cho chunk (`ingest/loaders/pdf.py`, `ingest/chunker.py`).** Nâng cấp `clean_pdf_line` rút gọn cụm lặp tối đa 24 từ; thêm `extract_block_paragraphs` tách riêng dòng tiêu đề lặp hoặc bị vỡ 3 dòng khỏi đoạn thân; siết nhánh đánh số `HEADING_RE` không nhận nhầm số lượng (`"45 minutes"`, `"8 hours"`), nhận diện `Method ...` và tiêu đề Title Case ngắn, đồng thời gắn nhãn `[Mục]` cho chunk tiếp diễn trong giới hạn token. Nạp lại `Tutorial 1 (UI).pdf` (20 trang) ra **31 chunk** tách rõ từng bước `Step 1..6`.

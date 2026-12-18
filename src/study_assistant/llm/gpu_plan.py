@@ -139,12 +139,17 @@ def resolve_runtime_plan() -> GpuPlan:
     """Một kế hoạch cho cả tiến trình. check_env và LlamaEngine dùng chung."""
     global _CACHED
     if _CACHED is None:
-        _CACHED = plan_gpu(
-            parse_ggml_vulkan_log(probe_vulkan_log()),
-            sa_vk_device=os.environ.get("SA_VK_DEVICE"),
-            visible_env=os.environ.get("GGML_VK_VISIBLE_DEVICES"),
-            gpu_offload=gpu_offload_supported(),
-        )
+        override = (os.environ.get("SA_VK_DEVICE") or "").strip()
+        if override.lower() == "cpu":
+            # Người dùng đã ép chạy CPU -> không tốn tiến trình con dò Vulkan.
+            _CACHED = GpuPlan("cpu", 0, None, "CPU", "SA_VK_DEVICE=cpu")
+        else:
+            _CACHED = plan_gpu(
+                parse_ggml_vulkan_log(probe_vulkan_log()),
+                sa_vk_device=override or None,
+                visible_env=os.environ.get("GGML_VK_VISIBLE_DEVICES"),
+                gpu_offload=gpu_offload_supported(),
+            )
     return _CACHED
 
 

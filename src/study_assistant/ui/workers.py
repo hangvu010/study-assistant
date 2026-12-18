@@ -6,6 +6,7 @@ Mỗi luồng tự mở một kết nối SQLite (kết nối chỉ dùng đư�
 VÌ SAO vẫn an toàn với llama.cpp: hai luồng không gọi model cùng lúc. ModelManager.hold()
 giữ khóa suốt một lần embed hoặc một lần sinh chữ. e5 vẫn được coi là model nhẹ.
 """
+import datetime as dt
 import threading
 
 from PySide6.QtCore import QObject, Signal, Slot
@@ -18,6 +19,7 @@ from study_assistant.retrieval.pipeline import RAGPipeline
 from study_assistant.storage import db
 from study_assistant.study.brief import summarize_document
 from study_assistant.study.quiz import build_cards, build_quiz
+from study_assistant.tutor import store as tutor_store
 from study_assistant.tutor.machine import Tutor
 
 TUTOR_MAX_TOKENS = 700   # lời giảng dài hơn một câu quiz (tối đa 700 + 300 ký tự)
@@ -114,16 +116,21 @@ class AskWorker(QObject):
             self.warmup_done.emit(f"Không khởi động được mô hình: {exc}")
 
     def _summarize(self, document_id: int, *, force: bool = False):
-        # Cùng luồng với ask để Llama không bị gọi từ luồng nạp.
+        # Giữ khóa model từng lần gọi để luồng nạp có thể chen giữa các lần retry; hỗ trợ hủy.
+        self._cancel.clear()
         try:
             def complete(prompt: str, grammar: str | None = None) -> str:
-                text, _stats = self._models.get_llm().generate(
-                    prompt, max_tokens=500, grammar=grammar)
+                if self._cancel.is_set():
+                    return ""
+                with self._models.hold():
+                    text, _stats = self._models.get_llm().generate(
+                        prompt, max_tokens=500, grammar=grammar, cancel=self._cancel)
                 return text
 
-            with self._models.hold():
-                brief = summarize_document(
-                    self._connection(), document_id, complete, force=force, lang=self._lang)
+            brief = summarize_document(
+                self._connection(), document_id, complete, force=force, lang=self._lang)
+            if self._cancel.is_set():
+                return
             self.brief_ready.emit(brief or {"summary": "", "questions": []})
         except Exception as exc:  # noqa: BLE001
             self.brief_ready.emit({"summary": "", "questions": [], "error": str(exc)})
@@ -154,7 +161,12 @@ class AskWorker(QObject):
         if row is None:
             return []
         pipeline = self._pipeline_factory(self._connection(), self._models)
-        fused, _bm25, _dense = pipeline.retrieve(row[0], query)
+        try:
+            fused, _bm25, _dense = pipeline.retrieve(
+                row[0], query, document_ids=[int(document_id)],
+            )
+        except TypeError:
+            fused, _bm25, _dense = pipeline.retrieve(row[0], query)
         return [hit.chunk_id for hit in fused]
 
     def _tutor_machine(self) -> Tutor:
@@ -196,16 +208,19 @@ class AskWorker(QObject):
 
     def _run_study(self, kind: str, document_id: int, n: int, build):
         self._cancel.clear()
-        chunks = db.chunk_texts(self._connection(), document_id, limit=None)
+        rows = db.chunk_rows(self._connection(), document_id)
+        chunk_ids = [cid for cid, _ in rows]
+        chunks = [text for _, text in rows]
         stats: dict = {}
         items = build(
             chunks, n, self._complete, stop=self._cancel.is_set,
             progress=lambda done, total: self.study_progress.emit(kind, done, total),
-            stats=stats, lang=self._lang,
+            stats=stats, lang=self._lang, chunk_ids=chunk_ids,
         )
         cancelled = self._cancel.is_set()
         if items and not cancelled:
             db.save_study_set(self._connection(), document_id, kind, items)
+            tutor_store.sync_srs(self._connection(), document_id, dt.date.today())
         return items or [], stats
 
     @Slot(int, int)

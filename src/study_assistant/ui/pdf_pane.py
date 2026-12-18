@@ -6,10 +6,11 @@ Không tìm thấy chữ thì mở đúng trang của file gốc.
 QPdfView đếm trang từ 0. Trích dẫn trong giáo trình đếm từ 1.
 Lệch một đơn vị là mở nhầm trang khi sinh viên bấm trích dẫn.
 """
+import shutil
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import QTextEdit, QVBoxLayout, QWidget
@@ -28,6 +29,8 @@ class PdfPane(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._document = QPdfDocument(self)
+        self._buffer: QBuffer | None = None
+        self._temp_dir: Path | None = None
         self._view = QPdfView(self)
         self._view.setDocument(self._document)
         self._view.setZoomMode(QPdfView.ZoomMode.FitToWidth)  # vừa bề ngang panel, khỏi cuộn ngang
@@ -41,6 +44,16 @@ class PdfPane(QWidget):
         layout.addWidget(self._view, stretch=1)
         self._view.hide()
 
+    def cleanup_temp(self) -> None:
+        """Đóng tài liệu đang mở, giải phóng bộ đệm và dọn thư mục tạm nếu còn."""
+        self._document.close()
+        if self._buffer is not None:
+            self._buffer.close()
+            self._buffer = None
+        if self._temp_dir is not None:
+            shutil.rmtree(self._temp_dir, ignore_errors=True)
+            self._temp_dir = None
+
     def open_at(
         self,
         path: str,
@@ -49,17 +62,29 @@ class PdfPane(QWidget):
         *,
         page_end: int | None = None,
     ) -> None:
+        self.cleanup_temp()
         load_path = path
         target_page = page_1based
+        pdf_bytes: bytes | None = None
         if quote:
             folder = Path(tempfile.mkdtemp(prefix="sa-pdf-"))
-            copy = folder / "xem.pdf"
-            matched = highlight_copy_range(path, copy, page_1based, page_end, quote)
-            if matched is not None:
-                load_path = str(copy)
-                target_page = matched
-        self._document.close()
-        error = self._document.load(load_path)
+            try:
+                copy = folder / "xem.pdf"
+                matched = highlight_copy_range(path, copy, page_1based, page_end, quote)
+                if matched is not None:
+                    # Đọc vào RAM qua QBuffer để QtPdf không giữ khóa file tạm trên Windows.
+                    pdf_bytes = copy.read_bytes()
+                    target_page = matched
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+        if pdf_bytes is not None:
+            buf = QBuffer(self)
+            buf.setData(QByteArray(pdf_bytes))
+            buf.open(QIODevice.OpenModeFlag.ReadOnly)
+            self._buffer = buf
+            error = self._document.load(buf)
+        else:
+            error = self._document.load(load_path)
         if error != QPdfDocument.Error.None_ or self._document.pageCount() < 1:
             self.show_text("Không mở được PDF", path)
             return

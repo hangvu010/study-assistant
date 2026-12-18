@@ -52,6 +52,9 @@ _EN_WORDS = {
 _CHOICE_LETTER_NOTE = re.compile(
     r"(?:(?:do\s*đó|vì\s*vậy)[,\s]*)?(?:đáp\s*án|câu\s*trả\s*lời)\s*đúng\s*là\s*[A-Da-d]"
     r"(?:\s*(?:vì|do)\b|\s*[.,:;])?"
+    r"|(?:đáp\s*án|lựa\s*chọn)\s*[A-Da-d]\s*(?:là\s*)?(?:đúng|chính\s*xác)(?:\s*(?:vì|do)\b|\s*[.,:;])?"
+    r"|chọn\s*[A-Da-d]\s*(?:là\s*)?(?:đúng|chính\s*xác)(?:\s*(?:vì|do)\b|\s*[.,:;])?"
+    r"|(?:do\s*đó|vì\s*vậy)[,\s]*[A-Da-d]\s*là\s*(?:đáp\s*án\s*)?đúng[.,:;]?"
     r"|(?:therefore[,\s]*)?(?:the\s+)?correct\s+answer\s+is\s+[A-Da-d]\.?",
     re.IGNORECASE,
 )
@@ -81,14 +84,17 @@ def grounded(citation: str, chunks: list[str]) -> bool:
     needle = " ".join(str(citation).split()).casefold()
     if len(needle) < 8:
         return False
-    return any(needle in chunk.casefold() for chunk in chunks)
+    return any(needle in " ".join(chunk.split()).casefold() for chunk in chunks)
 
 
 def clean_explanation(text: str) -> str:
     """Bỏ cụm 'đáp án đúng là B' vì app sẽ xáo vị trí 4 lựa chọn."""
-    cleaned = _CHOICE_LETTER_NOTE.sub("", str(text)).strip()
-    cleaned = " ".join(cleaned.split()).strip(" ,;")
-    return cleaned or str(text).strip()
+    raw = str(text).strip()
+    if not _CHOICE_LETTER_NOTE.search(raw):
+        return raw
+    cleaned = _CHOICE_LETTER_NOTE.sub("", raw).strip()
+    cleaned = " ".join(cleaned.split()).strip(" ,;:")
+    return cleaned or "Giải thích theo đoạn trích trong tài liệu."
 
 
 def matches_language(text: str, lang: str = "vi") -> bool:
@@ -241,8 +247,17 @@ def sentences_of(chunk: str, min_chars: int = 30) -> list[str]:
 
 def _generate(chunks: list[str], n: int, complete, make_prompt, grammar: str, parse,
               key_of, stop: Callable[[], bool] | None, progress, stats: dict | None,
-              post=lambda item: item, lang: str = "vi") -> list[dict] | None:
-    usable = [text for text in chunks if len(text.strip()) >= MIN_CHUNK_CHARS] or list(chunks)
+              post=lambda item: item, lang: str = "vi",
+              chunk_ids: list[int] | None = None) -> list[dict] | None:
+    if chunk_ids is not None:
+        pairs = [(cid, text) for cid, text in zip(chunk_ids, chunks) if len(text.strip()) >= MIN_CHUNK_CHARS]
+        if not pairs:
+            pairs = list(zip(chunk_ids, chunks))
+        usable_ids = [cid for cid, _ in pairs]
+        usable = [text for _, text in pairs]
+    else:
+        usable_ids = None
+        usable = [text for text in chunks if len(text.strip()) >= MIN_CHUNK_CHARS] or list(chunks)
     if not usable or n < 1:
         return None
     order = spread_order(len(usable), n)
@@ -270,7 +285,10 @@ def _generate(chunks: list[str], n: int, complete, make_prompt, grammar: str, pa
         for item in (parse(raw, [chunk], 1, lang=lang) or []):
             if any(similar(key_of(item), old) for old in avoid):
                 continue
-            kept.append(post(item))
+            final_item = post(item)
+            if usable_ids is not None:
+                final_item = {**final_item, "chunk_id": int(usable_ids[index])}
+            kept.append(final_item)
             added = True
             if progress is not None:
                 progress(len(kept), n)
@@ -283,16 +301,19 @@ def _generate(chunks: list[str], n: int, complete, make_prompt, grammar: str, pa
 
 
 def build_quiz(chunks: list[str], n: int, complete, stop=None, progress=None,
-               stats: dict | None = None, lang: str = "vi") -> list[dict] | None:
+               stats: dict | None = None, lang: str = "vi",
+               chunk_ids: list[int] | None = None) -> list[dict] | None:
     return _generate(chunks, n, complete, _quiz_prompt, QUIZ_GBNF, parse_quiz,
                      lambda item: item["question"], stop, progress, stats,
-                     post=shuffle_choices, lang=lang)
+                     post=shuffle_choices, lang=lang, chunk_ids=chunk_ids)
 
 
 def build_cards(chunks: list[str], n: int, complete, stop=None, progress=None,
-                stats: dict | None = None, lang: str = "vi") -> list[dict] | None:
+                stats: dict | None = None, lang: str = "vi",
+                chunk_ids: list[int] | None = None) -> list[dict] | None:
     return _generate(chunks, n, complete, _cards_prompt, CARD_GBNF, parse_cards,
-                     lambda item: item["front"], stop, progress, stats, lang=lang)
+                     lambda item: item["front"], stop, progress, stats,
+                     lang=lang, chunk_ids=chunk_ids)
 
 
 def _avoid_text(avoid: list[str]) -> str:

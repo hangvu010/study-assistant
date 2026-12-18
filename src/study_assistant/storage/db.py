@@ -44,10 +44,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_messages_notebook ON messages(notebook_id);
         CREATE TABLE IF NOT EXISTS document_briefs (
-            document_id INTEGER PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+            document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            lang TEXT NOT NULL DEFAULT 'vi',
             summary TEXT NOT NULL,
             questions_json TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (document_id, lang)
         );
         CREATE TABLE IF NOT EXISTS study_sets (
             id INTEGER PRIMARY KEY,
@@ -58,6 +60,25 @@ def _migrate(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    # Nâng cấp bảng document_briefs cũ (khóa chính chỉ document_id) sang (document_id, lang).
+    brief_cols = {row["name"] for row in conn.execute("PRAGMA table_info(document_briefs)")}
+    if "lang" not in brief_cols:
+        conn.executescript(
+            """
+            CREATE TABLE document_briefs_v2 (
+                document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                lang TEXT NOT NULL DEFAULT 'vi',
+                summary TEXT NOT NULL,
+                questions_json TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (document_id, lang)
+            );
+            INSERT INTO document_briefs_v2(document_id, lang, summary, questions_json, created_at)
+            SELECT document_id, 'vi', summary, questions_json, created_at FROM document_briefs;
+            DROP TABLE document_briefs;
+            ALTER TABLE document_briefs_v2 RENAME TO document_briefs;
+            """
+        )
     from study_assistant.tutor.store import ensure_schema  # bảng của chế độ dạy (C2)
 
     ensure_schema(conn)
@@ -188,23 +209,35 @@ def chunk_texts(conn, document_id: int, limit: int | None = 6) -> list[str]:
     return [row["text"] for row in rows]
 
 
-def get_brief(conn, document_id: int) -> dict | None:
-    row = conn.execute(
-        "SELECT summary, questions_json FROM document_briefs WHERE document_id = ?",
+def chunk_rows(conn, document_id: int) -> list[tuple[int, str]]:
+    """Trả về [(chunk_id, text)] theo đúng thứ tự đoạn trong tài liệu."""
+    rows = conn.execute(
+        "SELECT id, text FROM chunks WHERE document_id = ? ORDER BY ord",
         (document_id,),
+    ).fetchall()
+    return [(int(row["id"]), row["text"]) for row in rows]
+
+
+def get_brief(conn, document_id: int, lang: str = "vi") -> dict | None:
+    row = conn.execute(
+        "SELECT summary, questions_json FROM document_briefs WHERE document_id = ? AND lang = ?",
+        (document_id, lang),
     ).fetchone()
     if row is None:
         return None
     return {"summary": row["summary"], "questions": json.loads(row["questions_json"])}
 
 
-def save_brief(conn, document_id: int, summary: str, questions: list[str]) -> None:
+def save_brief(
+    conn, document_id: int, summary: str, questions: list[str], lang: str = "vi",
+) -> None:
     payload = json.dumps(questions, ensure_ascii=False)
     conn.execute(
-        "INSERT INTO document_briefs(document_id, summary, questions_json) VALUES (?, ?, ?)"
-        " ON CONFLICT(document_id) DO UPDATE SET summary = excluded.summary,"
-        " questions_json = excluded.questions_json",
-        (document_id, summary, payload),
+        "INSERT INTO document_briefs(document_id, lang, summary, questions_json)"
+        " VALUES (?, ?, ?, ?)"
+        " ON CONFLICT(document_id, lang) DO UPDATE SET summary = excluded.summary,"
+        " questions_json = excluded.questions_json, created_at = datetime('now')",
+        (document_id, lang, summary, payload),
     )
     conn.commit()
 
@@ -218,15 +251,20 @@ def save_study_set(conn, document_id: int, kind: str, payload: list) -> int:
     return cur.lastrowid
 
 
-def latest_study_set(conn, document_id: int, kind: str) -> list | None:
+def latest_study_set_row(conn, document_id: int, kind: str) -> tuple[int, list] | None:
     row = conn.execute(
-        "SELECT payload_json FROM study_sets WHERE document_id = ? AND kind = ?"
+        "SELECT id, payload_json FROM study_sets WHERE document_id = ? AND kind = ?"
         " ORDER BY id DESC LIMIT 1",
         (document_id, kind),
     ).fetchone()
     if row is None:
         return None
-    return json.loads(row["payload_json"])
+    return int(row["id"]), json.loads(row["payload_json"])
+
+
+def latest_study_set(conn, document_id: int, kind: str) -> list | None:
+    found = latest_study_set_row(conn, document_id, kind)
+    return None if found is None else found[1]
 
 
 def count_chunks(conn, notebook_id: int) -> int:

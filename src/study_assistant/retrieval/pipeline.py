@@ -16,6 +16,7 @@ from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
 from study_assistant.core.types import Answer, Hit, Source
 from study_assistant.index import faiss_store, fts
+from study_assistant.ingest.chunker import is_heading
 from study_assistant.llm import citations, prompts
 from study_assistant.retrieval.context import build_context
 from study_assistant.retrieval.fusion import rrf
@@ -109,18 +110,64 @@ class RAGPipeline:
                 return []
             marks = ",".join("?" * len(document_ids))
             rows = self.conn.execute(
-                f"SELECT id FROM chunks WHERE notebook_id = ? AND document_id IN ({marks})"
-                " ORDER BY document_id, ord",
+                f"SELECT c.id, c.text, c.page_start, c.page_end, c.locator, d.title, d.path"
+                f" FROM chunks c JOIN documents d ON d.id = c.document_id"
+                f" WHERE c.notebook_id = ? AND c.document_id IN ({marks})"
+                " ORDER BY c.document_id, c.ord",
                 [notebook_id, *document_ids],
             ).fetchall()
         else:
             rows = self.conn.execute(
-                "SELECT id FROM chunks WHERE notebook_id = ? ORDER BY document_id, ord",
+                "SELECT c.id, c.text, c.page_start, c.page_end, c.locator, d.title, d.path"
+                " FROM chunks c JOIN documents d ON d.id = c.document_id"
+                " WHERE c.notebook_id = ? ORDER BY c.document_id, c.ord",
                 (notebook_id,),
             ).fetchall()
         if not rows:
             return []
-        ids = [r[0] for r in rows]
+
+        # Ưu tiên gom danh sách tiêu đề mục (heading) toàn tài liệu để không bỏ sót đề mục lớn.
+        headings: list[tuple[dict, str]] = []
+        seen: set[str] = set()
+        for row in rows:
+            for raw_line in str(row["text"]).splitlines():
+                line = " ".join(raw_line.split())
+                if not line or (line.startswith("[") and line.endswith("]")):
+                    continue
+                if is_heading(line):
+                    key = line.casefold()
+                    if key not in seen:
+                        seen.add(key)
+                        headings.append((dict(row), line))
+        if len(headings) >= 3:
+            capped = headings[:40]
+            group_count = min(config.TOP_K_FINAL, len(capped))
+            base, rem = divmod(len(capped), group_count)
+            sources: list[Source] = []
+            offset = 0
+            for idx in range(group_count):
+                span = base + (1 if idx < rem else 0)
+                bucket = capped[offset : offset + span]
+                offset += span
+                first_row = bucket[0][0]
+                last_row = bucket[-1][0]
+                lines = [
+                    f"- {title} (tr. {meta['page_start']})"
+                    for meta, title in bucket
+                ]
+                sources.append(Source(
+                    0,
+                    int(first_row["id"]),
+                    first_row["title"],
+                    int(first_row["page_start"]),
+                    int(last_row["page_end"]),
+                    "\n".join(lines),
+                    first_row["path"],
+                    first_row["locator"],
+                ))
+            return sources
+
+        ids = [r["id"] for r in rows]
         picked_idx = sorted(spread_order(len(ids), config.TOP_K_FINAL)[: config.TOP_K_FINAL])
         chosen = [ids[i] for i in picked_idx]
         found = db.get_sources(self.conn, chosen)

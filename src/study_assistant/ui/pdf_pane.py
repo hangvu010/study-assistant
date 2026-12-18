@@ -14,7 +14,7 @@ from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import QTextEdit, QVBoxLayout, QWidget
 
-from study_assistant.ui.highlight import highlight_copy
+from study_assistant.ui.highlight import highlight_copy_range
 from study_assistant.ui.wrapping import wrap_text_edit
 
 
@@ -41,19 +41,29 @@ class PdfPane(QWidget):
         layout.addWidget(self._view, stretch=1)
         self._view.hide()
 
-    def open_at(self, path: str, page_1based: int, quote: str = "") -> None:
+    def open_at(
+        self,
+        path: str,
+        page_1based: int,
+        quote: str = "",
+        *,
+        page_end: int | None = None,
+    ) -> None:
         load_path = path
+        target_page = page_1based
         if quote:
             folder = Path(tempfile.mkdtemp(prefix="sa-pdf-"))
             copy = folder / "xem.pdf"
-            if highlight_copy(path, copy, page_1based, quote):
+            matched = highlight_copy_range(path, copy, page_1based, page_end, quote)
+            if matched is not None:
                 load_path = str(copy)
+                target_page = matched
         self._document.close()
         error = self._document.load(load_path)
         if error != QPdfDocument.Error.None_ or self._document.pageCount() < 1:
             self.show_text("Không mở được PDF", path)
             return
-        index = min(qt_page_index(page_1based), self._document.pageCount() - 1)
+        index = min(qt_page_index(target_page), self._document.pageCount() - 1)
         self._note.hide()
         self._view.show()
         self._view.pageNavigator().jump(index, QPointF(0, 0), 0)

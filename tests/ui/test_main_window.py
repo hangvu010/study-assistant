@@ -135,3 +135,30 @@ def test_finished_answer_shows_timing(qtbot, tmp_path):
     assert "token đầu 0.4s" in plain
     assert "tổng 2.1s" in plain
     window.close()
+
+
+def test_mouse_click_on_citation_label_opens_pdf(qtbot, window, sample_pdf):
+    from PySide6.QtCore import Qt
+
+    window.show()
+    window._add_citation_item("vi_sample.pdf · trang 2", str(sample_pdf), 2, "", "chunk 1")
+    label = window.citations.itemWidget(window.citations.item(0))
+    assert label is not None
+    qtbot.mouseClick(label, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: window.pdf_pane._view.isVisible(), timeout=2000)
+    assert window.pdf_pane.current_page_index() == 1
+
+
+def test_clicking_inline_citation_in_chat_opens_pdf(qtbot, window, sample_pdf):
+    window.show()
+    window._add_citation_item(
+        "vi_sample.pdf · trang 2", str(sample_pdf), 2, "", "chunk 1", marker=1,
+    )
+    window.panel_btn.click()
+    assert not window.right_panel.isVisible()
+    window.chat.citation_clicked.emit(1)
+    qtbot.waitUntil(
+        lambda: window.right_panel.isVisible() and window.pdf_pane._view.isVisible(),
+        timeout=2000,
+    )
+    assert window.pdf_pane.current_page_index() == 1

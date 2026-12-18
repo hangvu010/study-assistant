@@ -4,6 +4,17 @@
 
 ## [Chưa phát hành]
 
+### 18/12/2026: sửa trích dẫn sống, panel Nguồn và tô vàng PDF theo khoảng trang
+
+1. **Sửa lỗi nuốt click chuột ở `WrappingList` (`ui/wrapping.py`).** Bỏ `TextSelectableByMouse` trên `QLabel` con và bật `WA_TransparentForMouseEvents` để click chuột vào bất kỳ chỗ nào trên dòng nguồn/tài liệu đi thẳng tới `QListWidget`; thêm `showEvent` để căn lại kích thước dòng khi panel hiện ra.
+2. **Trích dẫn bấm được ngay trong khung chat (`ui/chat_view.py`, `ui/main_window.py`).** Tắt tự điều hướng của `QTextBrowser` (`setOpenLinks(False)`), biến `[1]`, `[1, 2]` trong câu trả lời thành liên kết `cite:k` phát signal `citation_clicked(int)`. Bấm `[k]` trong chat tự mở panel Nguồn, chọn nguồn tương ứng (hoặc tra ngược lịch sử DB nếu là lượt chat cũ) và nhảy tới đúng trang PDF. Panel Nguồn hiển thị số `[k]` ở đầu mỗi mục và con trỏ bàn tay.
+3. **Tô vàng PDF đúng trang trong khoảng `page_start..page_end` (`ui/highlight.py`, `ui/pdf_pane.py`).** Thêm `highlight_copy_range` quét cả khoảng trang của đoạn (ưu tiên cụm dài rồi đến cửa sổ 6 từ) và nhảy tới đúng trang khớp thay vì kẹt ở `page_start`.
+4. **Nguồn dự phòng khi LLM quên ghi `[k]` (`retrieval/pipeline.py`).** Nếu câu trả lời không bị từ chối nhưng thiếu `[k]`, giữ tối đa 3 nguồn đã truy hồi đưa ra panel Nguồn (`stats["fallback_citations"] = True`) kèm cảnh báo cũ; tăng `quote` lưu DB từ 240 lên 400 ký tự.
+
+Kết quả đo trên Windows 11 (`18/12/2026`, nhánh `wip/phase1-fixes`):
+- `pytest tests/ui/test_chat_view.py tests/ui/test_main_window.py tests/unit/test_highlight.py tests/unit/test_citations.py -q`: **24 passed in 10.27 s**.
+- `pytest -m "not model" -q`: **186 passed, 5 deselected in 37.06 s**; `ruff check .`: sạch.
+
 ### 18/12/2026: sửa trang Tóm tắt (hết lỗi chữ mẫu, thêm GBNF và nút viết lại)
 
 1. **Chống chép chữ mẫu & ép cấu trúc JSON (`study/brief.py`).** Thêm ngữ pháp `BRIEF_GBNF`, bỏ ví dụ giả `"2 đến 4 câu tiếng Việt"` khỏi prompt, lấy tối đa 6 đoạn rải đều toàn tài liệu (`spread_order`) thay vì 6 đoạn đầu.

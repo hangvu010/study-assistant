@@ -29,7 +29,8 @@ class WrappingList(QListWidget):
         item.setForeground(QBrush(Qt.GlobalColor.transparent))
         label = QLabel(display or text)
         label.setWordWrap(True)
-        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        # Để click chuột đi thẳng xuống QListWidgetItem thay vì bị QLabel chặn lại.
+        label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         label.setMargin(2)
         if tip:
             item.setToolTip(tip)
@@ -39,13 +40,20 @@ class WrappingList(QListWidget):
         self._fit(item, label)
         return item
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
+    def _fit_all(self) -> None:
         for index in range(self.count()):
             item = self.item(index)
             label = self.itemWidget(item)
             if isinstance(label, QLabel):
                 self._fit(item, label)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._fit_all()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_all()
 
     def _fit(self, item: QListWidgetItem, label: QLabel) -> None:
         width = max(48, self.viewport().width() - 8)

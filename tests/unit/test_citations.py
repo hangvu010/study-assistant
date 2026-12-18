@@ -50,3 +50,43 @@ def test_context_respects_budget_and_numbers_sources():
     assert word_counter(text) <= 100
     assert [s.marker for s in used] == [1, 2]          # chỉ vừa 2 đoạn đầu (mỗi đoạn ~46 chữ)
     assert "[Nguồn 1] (Tài liệu – trang 1)" in text
+
+
+def test_pipeline_falls_back_to_retrieved_sources_when_llm_omits_markers(conn, tmp_path):
+    from contextlib import nullcontext
+
+    from study_assistant.core.types import Hit
+    from study_assistant.retrieval.pipeline import RAGPipeline
+    from study_assistant.storage import db
+
+    class _FakeLLM:
+        def count_tokens(self, text: str) -> int:
+            return len(text.split())
+
+        def generate(self, prompt: str, on_token=None, cancel=None):
+            return "Ngăn xếp là LIFO.", {"total_ms": 10}
+
+    class _FakeModels:
+        def hold(self):
+            return nullcontext()
+
+        def get_llm(self):
+            return _FakeLLM()
+
+    nb = db.create_notebook(conn, "CTDL")
+    doc = db.add_document(conn, nb, "Bài giảng", "bai.pdf", "sha", 2, "pdf")
+    cid = conn.execute(
+        "INSERT INTO chunks(notebook_id, document_id, ord, text, text_seg, page_start, page_end, n_tokens)"
+        " VALUES (?, ?, 0, 'Ngăn xếp hoạt động theo nguyên tắc LIFO.', 'ngan_xep', 1, 1, 8)",
+        (nb, doc),
+    ).lastrowid
+    conn.commit()
+
+    pipeline = RAGPipeline(conn, _FakeModels(), faiss_dir=tmp_path)
+    pipeline.retrieve = lambda _nb, _q: ([Hit(cid, 0.9, 1)], [], [Hit(cid, 0.9, 1)])
+    ans = pipeline.ask(nb, "Ngăn xếp là gì?")
+    assert not ans.refused
+    assert len(ans.citations) >= 1
+    assert ans.citations[0].chunk_id == cid
+    assert ans.stats.get("fallback_citations") is True
+    assert ans.stats.get("warning") == "Câu trả lời chưa được dẫn nguồn."

@@ -5,6 +5,7 @@ Câu của người dùng cũng đi qua cùng đường để ký tự `<` khôn
 """
 import re
 
+from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import QTextBrowser
 
@@ -12,6 +13,8 @@ from study_assistant.ui.tokens import FONT, LIGHT, Palette
 from study_assistant.ui.wrapping import wrap_text_edit
 
 _BODY = re.compile(r"<body[^>]*>(.*)</body>", re.DOTALL | re.IGNORECASE)
+_CITE_GROUP = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+_HTML_PARTS = re.compile(r"(<[^>]+>)")
 
 
 def timing_line(stats: dict | None) -> str:
@@ -34,15 +37,44 @@ def markdown_fragment(text: str) -> str:
     return found.group(1) if found else html
 
 
+def linkify_citations(fragment: str, p: Palette) -> str:
+    """Biến các dấu [1], [1, 2] ngoài thẻ HTML thành liên kết bấm được."""
+    def _replace_group(match: re.Match) -> str:
+        nums = [part.strip() for part in match.group(1).split(",") if part.strip()]
+        links = [
+            f"<a href='cite:{n}' style='color:{p.accent}; font-weight:600; "
+            f"text-decoration:none'>[{n}]</a>"
+            for n in nums
+        ]
+        return " ".join(links)
+
+    parts = _HTML_PARTS.split(fragment)
+    for idx in range(0, len(parts), 2):
+        parts[idx] = _CITE_GROUP.sub(_replace_group, parts[idx])
+    return "".join(parts)
+
+
 class ChatView(QTextBrowser):
+    citation_clicked = Signal(int)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         wrap_text_edit(self)
+        # Bắt buộc tắt tự mở link để bấm cite:k không làm QTextBrowser xoá trắng nội dung.
+        self.setOpenLinks(False)
         self.setOpenExternalLinks(False)
+        self.anchorClicked.connect(self._on_anchor)
         self._turns: list[tuple[str, str]] = []
         self._live = ""
         self._palette: Palette = LIGHT
         self._render()
+
+    def _on_anchor(self, url: QUrl) -> None:
+        if url.scheme() != "cite":
+            return
+        raw = (url.path() or url.toString().removeprefix("cite:")).strip("/")
+        if raw.isdigit():
+            self.citation_clicked.emit(int(raw))
 
     def set_palette(self, palette: Palette) -> None:
         """Màu lấy từ token, nên đổi sáng/tối thì vẽ lại khung chat."""
@@ -98,11 +130,14 @@ def _bubble(role: str, text: str, p: Palette = LIGHT) -> str:
     who = "Bạn" if role == "user" else "Trợ lý"
     bg = p.user_turn if role == "user" else p.surface
     rule = p.border if role == "user" else p.accent
+    body = markdown_fragment(text)
+    if role == "assistant":
+        body = linkify_citations(body, p)
     return (
         f"<table width='100%' cellspacing='0' cellpadding='0' style='margin:0 0 10px 0'><tr>"
         f"<td width='3' bgcolor='{rule}'></td>"
         f"<td bgcolor='{bg}' style='padding:8px 12px; color:{p.text}'>"
         f"<div style='font-size:{FONT.caption}pt; color:{p.muted}; font-weight:600'>{who}</div>"
-        f"{markdown_fragment(text)}"
+        f"{body}"
         f"</td></tr></table>"
     )

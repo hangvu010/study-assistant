@@ -31,24 +31,45 @@ def _needle(quote: str) -> str:
     return " ".join(words[:12])
 
 
-def highlight_copy(source: Path | str, dest: Path | str, page_1based: int, quote: str) -> bool:
-    """Ghi dest. Trả về True nếu đã thêm ít nhất một highlight."""
+def highlight_copy_range(
+    source: Path | str,
+    dest: Path | str,
+    page_start: int,
+    page_end: int | None,
+    quote: str,
+) -> int | None:
+    """Tìm và tô đoạn trích trong khoảng trang page_start..page_end. Trả về số trang 1-based khớp."""
     source_path = Path(source)
     dest_path = Path(dest)
     document = pymupdf.open(source_path)
-    found = False
+    matched_page: int | None = None
     try:
-        if 1 <= page_1based <= document.page_count:
-            page = document[page_1based - 1]
-            needle = _needle(quote)
-            rects = page.search_for(needle) if needle else []
-            if not rects:
-                for part in _windows(quote):
-                    rects.extend(page.search_for(part))
-            for rect in rects:
-                page.add_highlight_annot(rect)
-                found = True
-        if found:
+        start = max(1, page_start)
+        end = min(document.page_count, max(start, page_end or start))
+        needle = _needle(quote)
+        windows = _windows(quote)
+        if document.page_count >= 1 and start <= end:
+            # Ưu tiên tìm cụm dài trước trên cả khoảng trang; chưa thấy mới tìm từng cửa sổ 6 từ.
+            for pno in range(start, end + 1):
+                page = document[pno - 1]
+                rects = page.search_for(needle) if needle else []
+                if rects:
+                    for rect in rects:
+                        page.add_highlight_annot(rect)
+                    matched_page = pno
+                    break
+            if matched_page is None and windows:
+                for pno in range(start, end + 1):
+                    page = document[pno - 1]
+                    rects = []
+                    for part in windows:
+                        rects.extend(page.search_for(part))
+                    if rects:
+                        for rect in rects:
+                            page.add_highlight_annot(rect)
+                        matched_page = pno
+                        break
+        if matched_page is not None:
             # QtPdf (QPdfView) không vẽ annotation, nên trước đây chữ không hề được tô trong app.
             # bake() chuyển highlight thành nội dung trang: trình xem nào cũng thấy màu vàng.
             document.bake()
@@ -56,4 +77,9 @@ def highlight_copy(source: Path | str, dest: Path | str, page_1based: int, quote
         document.save(dest_path)
     finally:
         document.close()
-    return found
+    return matched_page
+
+
+def highlight_copy(source: Path | str, dest: Path | str, page_1based: int, quote: str) -> bool:
+    """Ghi dest. Trả về True nếu đã thêm ít nhất một highlight."""
+    return highlight_copy_range(source, dest, page_1based, page_1based, quote) is not None

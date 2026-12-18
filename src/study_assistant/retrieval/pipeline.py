@@ -72,6 +72,11 @@ class RAGPipeline:
 
         # Lớp từ chối 2: LLM tự nói tài liệu không có thông tin. validate() nhận ra câu đó.
         answer = citations.validate(raw, used)
+        if not answer.refused and not answer.citations and used:
+            # Model đã trả lời từ ngữ cảnh nhưng quên viết [k]: vẫn hiện tối đa 3 nguồn đã dùng
+            # để người dùng mở đối chiếu thay vì để panel Nguồn trống trơn.
+            answer.citations = list(used[:3])
+            answer.stats["fallback_citations"] = True
         answer.stats.update(gen_stats)
         answer.stats.update({"retrieval_ms": retrieval_ms, "best_dense": round(best_dense, 4),
                              "chunk_ids": [s.chunk_id for s in used]})
@@ -89,7 +94,7 @@ class RAGPipeline:
                 "page_start": src.page_start,
                 "page_end": src.page_end,
                 "locator": src.locator,
-                "quote": src.text[:240],
+                "quote": src.text[:400],
             }
             for src in answer.citations
         ]

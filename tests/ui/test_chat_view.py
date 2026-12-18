@@ -28,3 +28,20 @@ def test_finish_replaces_stream_without_duplicating(qtbot):
     assert plain.count("một hai") == 1
     assert "Câu hỏi" in plain
     assert "Bạn" in plain and "Trợ lý" in plain
+
+
+def test_citation_markers_become_clickable_links(qtbot):
+    from PySide6.QtCore import QUrl
+
+    view = ChatView()
+    qtbot.addWidget(view)
+    view.finish_assistant("Ngăn xếp là LIFO [1] và FIFO [2].")
+    html = view.toHtml()
+    assert 'href="cite:1"' in html
+    assert 'href="cite:2"' in html
+    assert view.openLinks() is False
+    clicked = []
+    view.citation_clicked.connect(clicked.append)
+    view.anchorClicked.emit(QUrl("cite:2"))
+    assert clicked == [2]
+    assert "Ngăn xếp là LIFO" in view.toPlainText()

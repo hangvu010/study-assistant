@@ -59,3 +59,24 @@ def test_highlight_is_visible_in_qt_pdf_render(tmp_path, qtbot):
             if color.red() > 200 and color.green() > 200 and color.blue() < 120:
                 yellow += 1
     assert yellow > 50
+
+
+def test_highlight_copy_range_finds_quote_on_second_page(tmp_path):
+    from study_assistant.ui.highlight import highlight_copy_range
+
+    source = tmp_path / "two_pages.pdf"
+    document = pymupdf.open()
+    page1 = document.new_page()
+    page1.insert_text((72, 72), "Trang mot khong chua trich dan")
+    page2 = document.new_page()
+    page2.insert_text((72, 72), "RSA la thuat toan khoa cong khai")
+    document.save(source)
+    document.close()
+
+    dest = tmp_path / "xem.pdf"
+    matched_page = highlight_copy_range(source, dest, 1, 2, "RSA la thuat toan khoa cong khai")
+    assert matched_page == 2
+    copy = pymupdf.open(dest)
+    assert not copy[0].get_drawings()
+    assert copy[1].get_drawings()
+    copy.close()

@@ -330,6 +330,7 @@ class MainWindow(QMainWindow):
         self.right_panel.setMinimumWidth(300)
         self.citations = WrappingList()
         self.citations.setAccessibleName("Trích dẫn của câu trả lời")
+        self.citations.setCursor(Qt.CursorShape.PointingHandCursor)
         self.citations_empty = QLabel("Câu trả lời có trích dẫn sẽ hiện nguồn ở đây. "
                                       "Bấm một nguồn để mở đúng trang.")
         self.citations_empty.setObjectName("Muted")
@@ -425,6 +426,7 @@ class MainWindow(QMainWindow):
         self.question.returnPressed.connect(self._ask)
         self.notebook_box.currentIndexChanged.connect(self._refresh_documents)
         self.citations.itemClicked.connect(self._open_citation)
+        self.chat.citation_clicked.connect(self._open_citation_by_marker)
         for index, button in enumerate(self.suggest_buttons):
             button.clicked.connect(lambda _checked=False, n=index: self._ask_suggestion(n))
         for button in self.summary_question_buttons:
@@ -924,16 +926,60 @@ class MainWindow(QMainWindow):
             self.error_banner.show()
 
     def _open_citation(self, item: QListWidgetItem):
-        if not self.right_panel.isVisible():
-            self.panel_btn.setChecked(True)
         path = item.data(Qt.ItemDataRole.UserRole) or ""
         page = item.data(Qt.ItemDataRole.UserRole + 1)
         quote = item.data(Qt.ItemDataRole.UserRole + 2) or ""
+        page_end = item.data(Qt.ItemDataRole.UserRole + 4)
+        self._show_source_location(item.text(), str(path), page, quote, page_end=page_end)
+
+    def _show_source_location(
+        self,
+        caption: str,
+        path: str,
+        page,
+        quote: str,
+        *,
+        page_end: int | None = None,
+    ) -> None:
+        if not self.right_panel.isVisible():
+            self.panel_btn.setChecked(True)
         # File gốc đã bị dời hoặc xoá thì hiện chữ của đoạn, không để lỗi làm hỏng vòng sự kiện.
         if str(path).lower().endswith(".pdf") and page and Path(path).is_file():
-            self.pdf_pane.open_at(str(path), int(page), quote)
+            self.pdf_pane.open_at(str(path), int(page), quote, page_end=page_end)
         else:
-            self.pdf_pane.show_text(item.text(), quote)
+            self.pdf_pane.show_text(caption, quote)
+
+    def _open_citation_by_marker(self, marker: int) -> None:
+        """Mở đúng nguồn khi người học bấm [k] ngay trong khung chat."""
+        for index in range(self.citations.count()):
+            item = self.citations.item(index)
+            if item.data(Qt.ItemDataRole.UserRole + 3) == marker:
+                self.citations.setCurrentItem(item)
+                self._open_citation(item)
+                return
+        nb_id = self.current_notebook()
+        if nb_id is not None:
+            rows = db.list_messages(self.conn, nb_id)
+            for row in reversed(rows):
+                if row["role"] == "assistant" and row["citations_json"] not in ("", "[]"):
+                    for raw in json.loads(row["citations_json"]):
+                        if raw.get("marker") == marker:
+                            caption = citation_caption(
+                                path=raw.get("path", ""),
+                                title=raw.get("title", ""),
+                                locator=raw.get("locator", ""),
+                                page_start=raw.get("page_start") or 1,
+                                page_end=raw.get("page_end"),
+                            )
+                            self._show_source_location(
+                                caption,
+                                raw.get("path", ""),
+                                raw.get("page_start"),
+                                raw.get("quote", ""),
+                                page_end=raw.get("page_end"),
+                            )
+                            return
+        self.status.setText(f"Không tìm thấy nguồn [{marker}] trong danh sách hiện tại.")
 
     def _fill_citations(self, sources) -> None:
         self.citations.clear()
@@ -944,13 +990,32 @@ class MainWindow(QMainWindow):
                     page_start=src.page_start, page_end=src.page_end,
                 ),
                 src.path, src.page_start, src.text, citation_tip(src.chunk_id),
+                marker=src.marker, page_end=src.page_end,
             )
 
-    def _add_citation_item(self, text: str, path: str, page, quote: str, tip: str = "") -> None:
-        item = self.citations.add_wrapped(text, tip)
+    def _add_citation_item(
+        self,
+        text: str,
+        path: str,
+        page,
+        quote: str,
+        tip: str = "",
+        *,
+        marker: int | None = None,
+        page_end: int | None = None,
+    ) -> None:
+        # Giữ item.text() là caption thuần để tương thích test cũ; chỉ hiện [k] trong nhãn HTML.
+        display = (
+            f"<b style='color:{self._palette.accent}'>[{marker}]</b> {html.escape(text)}"
+            if marker
+            else ""
+        )
+        item = self.citations.add_wrapped(text, tip, display)
         item.setData(Qt.ItemDataRole.UserRole, path)
         item.setData(Qt.ItemDataRole.UserRole + 1, page)
         item.setData(Qt.ItemDataRole.UserRole + 2, quote)
+        item.setData(Qt.ItemDataRole.UserRole + 3, marker)
+        item.setData(Qt.ItemDataRole.UserRole + 4, page_end)
 
     def _update_citations_hint(self) -> None:
         self.citations_empty.setVisible(self.citations.count() == 0)
@@ -973,6 +1038,8 @@ class MainWindow(QMainWindow):
                         ),
                         raw.get("path", ""), raw.get("page_start"), raw.get("quote", ""),
                         citation_tip(raw.get("chunk_id")),
+                        marker=raw.get("marker"),
+                        page_end=raw.get("page_end"),
                     )
                 break
         self._update_citations_hint()

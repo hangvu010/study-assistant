@@ -4,10 +4,22 @@ BM25 cho điểm cao khi: đoạn chứa từ của câu hỏi, chứa nhiều l
 trong cả kho (từ hiếm như "quicksort" quan trọng hơn từ phổ biến như "dữ_liệu").
 Chỉ mục FTS5 được tạo và tự cập nhật bởi trigger trong 0001_init.sql.
 """
+import re
 import sqlite3
 
 from study_assistant.core.types import Hit
-from study_assistant.nlp.vi_tokenize import has_vietnamese_diacritics, query_terms, to_fts_query
+from study_assistant.nlp.vi_tokenize import (
+    has_vietnamese_diacritics,
+    query_terms,
+    segment,
+    to_fts_query,
+)
+
+LABEL_REF_RE = re.compile(
+    r"\b(ví\s+dụ|bài\s+tập|bài|mục|chương|phần|hình|bảng|câu|step|part|section|example|figure|table)"
+    r"\s+(\d+(?:\.\d+)*)\b",
+    re.IGNORECASE,
+)
 
 
 def _scope_filter(notebook_id: int, document_ids: list[int] | None) -> tuple[str, list]:
@@ -127,3 +139,28 @@ def contextual_search(
     chosen = specific_same_lang if specific_same_lang else terms
     query = " OR ".join(f'"{t}"' for t in chosen)
     return _run_fts(conn, notebook_id, query, k, document_ids), 1.0
+
+
+def phrase_search(
+    conn: sqlite3.Connection,
+    notebook_id: int,
+    question: str,
+    k: int = 5,
+    document_ids: list[int] | None = None,
+) -> list[Hit]:
+    """Khớp chính xác cụm nhãn + số (vd 'ví_dụ 1', 'bài 2', 'mục 6.4') để không bị lẫn số phổ biến."""
+    if document_ids is not None and not document_ids:
+        return []
+    phrases: list[str] = []
+    seen: set[str] = set()
+    for match in LABEL_REF_RE.finditer(question):
+        tokens = re.findall(r"\w+", segment(f"{match.group(1)} {match.group(2)}"))
+        if len(tokens) < 2:
+            continue
+        phrase = " ".join(tokens)
+        if phrase not in seen:
+            seen.add(phrase)
+            phrases.append(f'"{phrase}"')
+    if not phrases:
+        return []
+    return _run_fts(conn, notebook_id, " OR ".join(phrases), k, document_ids)

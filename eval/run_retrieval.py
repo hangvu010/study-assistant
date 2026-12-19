@@ -28,6 +28,7 @@ from eval.metrics import bootstrap_ci, hit_at_k, mrr_at_k, ndcg_at_k, recall_at_
 from study_assistant import config
 from study_assistant.core.model_manager import ModelManager
 from study_assistant.index import faiss_store, fts
+from study_assistant.ingest.normalize import normalize_text
 from study_assistant.ingest.service import ingest_file
 from study_assistant.retrieval.fusion import rrf
 from study_assistant.retrieval.pipeline import RAGPipeline
@@ -37,7 +38,7 @@ DENSE_GRID = [0.70, 0.72, 0.74, 0.75, 0.76, 0.77, 0.78, 0.79, 0.80, 0.82, 0.85]
 
 
 def _norm(text: str) -> str:
-    return " ".join(str(text).split()).casefold()
+    return " ".join(normalize_text(str(text)).split()).casefold()
 
 
 def _git_commit() -> str:

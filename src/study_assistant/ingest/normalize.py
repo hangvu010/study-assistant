@@ -10,9 +10,17 @@ from collections import Counter
 
 from study_assistant.core.types import Page
 
+_VI_DIACRITIC_DIGIT_RE = re.compile(r"([À-ỹĐđ])(\d)")
+_LABEL_DIGIT_RE = re.compile(
+    r"\b(bài|mục|chương|phần|hình|bảng|trang|câu|ví\s+dụ)(\d+)\b",
+    re.IGNORECASE,
+)
+
 
 def normalize_text(text: str) -> str:
     text = unicodedata.normalize("NFC", text)
+    text = _VI_DIACRITIC_DIGIT_RE.sub(r"\1 \2", text)
+    text = _LABEL_DIGIT_RE.sub(r"\1 \2", text)
     text = re.sub(r"[ \t\u00a0]+", " ", text)   # nhiều dấu cách liền nhau -> 1 dấu cách
     text = re.sub(r"\n{3,}", "\n\n", text)       # nhiều dòng trống -> 1 dòng trống
     return text.strip()

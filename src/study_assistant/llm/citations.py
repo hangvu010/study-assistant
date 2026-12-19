@@ -14,8 +14,22 @@ MARKER_RE = re.compile(r"\[\s*((?:nguồn\s*)?\d+(?:\s*[,;]\s*(?:nguồn\s*)?\d+
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 
+_CONTRAST_CUES = ("nhưng", "tuy nhiên", "mặc dù", "however")
+
+
 def is_refusal(text: str) -> bool:
     return "không tìm thấy thông tin" in text.lower()
+
+
+def _is_pure_refusal(text: str) -> bool:
+    plain = " ".join(MARKER_RE.sub("", text).split()).strip()
+    if not is_refusal(plain) or len(plain) > 140:
+        return False
+    lowered = plain.casefold()
+    if any(cue in lowered for cue in _CONTRAST_CUES):
+        return False
+    sentences = [s for s in re.split(r"[.!?]+\s*", plain) if s.strip()]
+    return len(sentences) <= 1
 
 
 def validate(raw_answer: str, sources: list[Source]) -> Answer:
@@ -38,7 +52,7 @@ def validate(raw_answer: str, sources: list[Source]) -> Answer:
 
     text = THINK_RE.sub("", raw_answer).strip()
     text = MARKER_RE.sub(replace, text).strip()
-    refused = is_refusal(text) and not valid
+    refused = (is_refusal(text) and not valid) or _is_pure_refusal(text)
     if refused:
         text = config.REFUSAL_TEXT
     answer = Answer(text=text, citations=[] if refused else valid,

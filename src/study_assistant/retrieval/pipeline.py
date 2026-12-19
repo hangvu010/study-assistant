@@ -32,7 +32,7 @@ _OVERVIEW_HINTS = (
 )
 _FOLLOWUP_HINTS = (
     "nó", "cái đó", "điều đó", "bước này", "bước trên", "phần đó", "phần này",
-    "rõ hơn", "chi tiết hơn", "ví dụ", "ý trên", "tiếp theo",
+    "rõ hơn", "chi tiết hơn", "cho ví dụ", "ví dụ thêm", "lấy ví dụ", "ý trên", "tiếp theo",
     "it", "that", "this step", "more details", "explain more",
 )
 
@@ -85,11 +85,25 @@ class RAGPipeline:
         dense_hits = faiss_store.search(
             self.faiss_dir, notebook_id, query_vec, k=config.TOP_K_EACH, allowed_ids=allowed,
         )
-        fused = rrf(
-            [bm25_hits, dense_hits],
-            top_n=config.TOP_K_EACH,
-            weights=[bm25_weight, 1.0],
-        )[: config.TOP_K_FINAL]
+        phrase_hits = fts.phrase_search(
+            self.conn, notebook_id, question, k=config.TOP_K_FINAL, document_ids=document_ids,
+        )
+        if phrase_hits:
+            fused = rrf(
+                [bm25_hits, dense_hits, phrase_hits],
+                top_n=config.TOP_K_EACH,
+                weights=[bm25_weight, 1.0, 1.5],
+            )[: config.TOP_K_FINAL]
+            if phrase_hits[0].chunk_id not in {h.chunk_id for h in fused}:
+                lead = Hit(phrase_hits[0].chunk_id, phrase_hits[0].score, 1)
+                fused = [lead, *fused][: config.TOP_K_FINAL]
+                fused = [Hit(h.chunk_id, h.score, rank) for rank, h in enumerate(fused, 1)]
+        else:
+            fused = rrf(
+                [bm25_hits, dense_hits],
+                top_n=config.TOP_K_EACH,
+                weights=[bm25_weight, 1.0],
+            )[: config.TOP_K_FINAL]
         # Bảo toàn đoạn giống nghĩa #1 của vector nếu RRF lỡ đẩy ra ngoài Top-K.
         if dense_hits and dense_hits[0].chunk_id not in {h.chunk_id for h in fused}:
             anchor = Hit(dense_hits[0].chunk_id, dense_hits[0].score, len(fused) + 1)

@@ -94,3 +94,26 @@ def test_extract_block_paragraphs_splits_fake_bold_headings():
         "Step 6 − Create Non-working Days",
         "• Click Project tab → Properties group → Click Change Working Time.",
     ]
+
+
+def test_normalize_separates_vietnamese_word_and_digit():
+    assert normalize_text("Ví dụ1: tân số3,8Ghz và Bài1") == "Ví dụ 1: tân số 3,8Ghz và Bài 1"
+    assert normalize_text("GSM900, DCS1800, 5G, H2O") == "GSM900, DCS1800, 5G, H2O"
+
+
+def test_load_pdf_warns_on_low_text_image_slide(tmp_path):
+    import pymupdf
+
+    pdf_path = tmp_path / "slide_img.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Dai tan so nha mang Viet Nam")
+    pix = pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 20, 20), False)
+    pix.clear_with(200)
+    page.insert_image(pymupdf.Rect(72, 100, 200, 200), pixmap=pix)
+    doc.save(str(pdf_path))
+    doc.close()
+
+    pages, warnings = load_pdf(pdf_path)
+    assert len(pages) == 1
+    assert any("ảnh/sơ đồ ít chữ" in w and "trang 1" in w for w in warnings)

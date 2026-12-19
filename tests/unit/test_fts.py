@@ -94,3 +94,14 @@ def test_contextual_search_preserves_same_language_bm25(conn):
     hits, weight = fts.contextual_search(conn, nb, "Thuật toán quicksort hoạt động thế nào?")
     assert weight == 1.0
     assert hits[0].chunk_id == ids[1]
+
+
+def test_phrase_search_matches_exact_numbered_label(conn):
+    nb, ids = _add(conn, "VT", [
+        "Ví dụ: Tiếng nói được gửi đi trên kênh lưu lượng TCH.",
+        "Ví dụ 1: Hệ thống làm việc tại tần số 3,8 GHz, công suất 0,4 W.",
+        "Ví dụ 2: Vệ tinh địa tĩnh có EIRP 34 dBw, cách trạm thu 39420 km.",
+    ])
+    hits = fts.phrase_search(conn, nb, "Nêu đầy đủ các dữ kiện của Ví dụ 1")
+    assert [h.chunk_id for h in hits] == [ids[1]]
+    assert fts.phrase_search(conn, nb, "Ngăn xếp là gì?") == []

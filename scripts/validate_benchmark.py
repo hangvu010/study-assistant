@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from study_assistant.ingest.chunker import chunk_pages
 from study_assistant.ingest.loaders import load_document
+from study_assistant.ingest.normalize import normalize_text
 from study_assistant.nlp.token_counter import make_e5_counter
 
 EXPECTED_COUNTS = {
@@ -35,7 +36,7 @@ ALLOWED_LANG_PAIRS = {
 
 
 def _norm(text: str) -> str:
-    return " ".join(str(text).split()).casefold()
+    return " ".join(normalize_text(str(text)).split()).casefold()
 
 
 def load_doc_chunks(docs_dir: Path) -> dict[str, list[dict]]:

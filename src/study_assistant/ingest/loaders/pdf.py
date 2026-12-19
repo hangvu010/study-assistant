@@ -120,6 +120,7 @@ def load_pdf(path: Path | str) -> tuple[list[Page], list[str]]:
     """Trả về (danh sách trang, danh sách cảnh báo)."""
     pages: list[Page] = []
     warnings: list[str] = []
+    image_slides: list[int] = []
     with pymupdf.open(str(path)) as doc:
         for index, page in enumerate(doc):
             # "blocks" = các khối chữ PyMuPDF tìm được; mỗi khối thường là 1 đoạn hoặc 1 tiêu đề.
@@ -131,9 +132,20 @@ def load_pdf(path: Path | str) -> tuple[list[Page], list[str]]:
                     continue
                 paragraphs.extend(extract_block_paragraphs(text))
             text = "\n\n".join(paragraphs)  # dòng trống = ranh giới đoạn, chunker sẽ dựa vào đây
-            if not text.strip():
+            stripped_len = len(text.strip())
+            if stripped_len == 0:
                 warnings.append(f"Trang {index + 1} không có chữ (có thể là ảnh scan).")
+            elif stripped_len < 120 and page.get_images():
+                image_slides.append(index + 1)
             pages.append(Page(number=index + 1, text=text))
+
+    if image_slides:
+        listed = ", ".join(map(str, image_slides[:10]))
+        if len(image_slides) > 10:
+            listed += "…"
+        warnings.append(
+            f"Phát hiện {len(image_slides)} trang có ảnh/sơ đồ ít chữ (chưa hỗ trợ OCR): trang {listed}."
+        )
 
     if pages and all(not p.text.strip() for p in pages):
         raise ValueError("PDF không có lớp chữ, cần OCR (chưa hỗ trợ trong MVP).")

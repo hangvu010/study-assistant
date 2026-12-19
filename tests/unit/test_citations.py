@@ -287,3 +287,25 @@ def test_pipeline_uses_recent_history_for_followup_question(conn, tmp_path):
     assert not ans.refused
     assert "Ngăn xếp" in seen_queries[0]
     assert "Ngăn xếp hoạt động theo nguyên tắc nào?" in seen_prompts[0]
+
+
+def test_pure_refusal_drops_trailing_markers():
+    ans = validate("Không tìm thấy thông tin này trong tài liệu của notebook. [5]", _sources())
+    assert ans.refused
+    assert ans.text == config.REFUSAL_TEXT
+    assert ans.citations == []
+
+
+def test_partial_refusal_keeps_cited_information():
+    raw = "Không tìm thấy thông tin về 5G, nhưng GSM 900 dùng 890–915 MHz [1]."
+    ans = validate(raw, _sources())
+    assert not ans.refused
+    assert [s.marker for s in ans.citations] == [1]
+
+
+def test_followup_detection_does_not_match_numbered_example():
+    from study_assistant.retrieval.pipeline import is_followup_question
+
+    assert not is_followup_question("Nêu đầy đủ các dữ kiện của Ví dụ 1")
+    assert is_followup_question("Cho ví dụ thêm đi")
+    assert is_followup_question("Ví dụ của nó là gì?")

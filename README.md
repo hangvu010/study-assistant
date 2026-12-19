@@ -112,7 +112,7 @@ Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) v�
 
 - Giao diện: PySide6 (Qt 6); việc nặng chạy trong QThread.
 - Đọc tài liệu: PyMuPDF, python-docx, python-pptx.
-- Tìm kiếm lai: BM25 (SQLite FTS5 + tách từ underthesea) kết hợp tìm theo ngữ nghĩa (multilingual-e5-small + FAISS), hợp nhất bằng RRF, có reranker tuỳ chọn.
+- Tìm kiếm lai: BM25 (SQLite FTS5 + tách từ underthesea + khớp cụm nhãn–số) kết hợp tìm theo ngữ nghĩa (multilingual-e5-small + FAISS), hợp nhất bằng Weighted RRF.
 - LLM cục bộ: Qwen3-4B GGUF Q4_K_M (~2,5 GB, mặc định — xem ADR 0004) chạy bằng llama.cpp (llama-cpp-python), tắt chế độ thinking (có thể đổi về Qwen3-1.7B qua biến môi trường `SA_LLM_PATH` hoặc `scripts/download_models.py --lite`).
 - Fine-tune embedding cho tiếng Việt (sau MVP), train trên Kaggle (chính) hoặc Colab.
 - Đóng gói: PyInstaller (onedir), model để ngoài exe.
@@ -140,6 +140,7 @@ i5-11400H, GTX 1650 Max-Q 4 GB VRAM, RAM 8 GB, Windows 11, Python 3.12.4 (đã c
 | [docs/12-giao-dien.md](docs/12-giao-dien.md) | Bố cục, token thiết kế, icon, trạng thái trống/đang tải/lỗi, sáng/tối |
 | [docs/13-nhat-ky-su-co.md](docs/13-nhat-ky-su-co.md) | Nhật ký sự cố `crash.log`, vụ thoát im lặng của smoke test |
 | [docs/14-hoc-cung-tro-ly.md](docs/14-hoc-cung-tro-ly.md) | Chế độ Học cùng trợ lý: Đo → Kế hoạch → Dạy → Luyện, GBNF, mức nắm vững, SM-2 |
+| [docs/15-dong-goi.md](docs/15-dong-goi.md) | Đóng gói ứng dụng Windows bằng PyInstaller (onedir), tách model ngoài exe |
 | [docs/screenshots/](docs/screenshots/) | Ảnh chụp các luồng chính, sinh bằng `scripts/ui_smoke.py` |
 
 ## Mốc
@@ -162,4 +163,4 @@ i5-11400H, GTX 1650 Max-Q 4 GB VRAM, RAM 8 GB, Windows 11, Python 3.12.4 (đã c
 
 ## License
 
-Chưa chốt. Nếu giữ PyMuPDF (AGPL-3.0) thì dự án dự kiến dùng AGPL-3.0 (xem `docs/05-rui-ro.md`, R08).
+AGPL-3.0 (tương thích với PyMuPDF, xem `docs/05-rui-ro.md`, R08).

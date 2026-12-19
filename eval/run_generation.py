@@ -85,6 +85,12 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=Path("eval/results/exp_000/generation_qwen4b_sample24.json"),
     )
+    parser.add_argument(
+        "--private-log",
+        type=Path,
+        default=None,
+        help="Đường dẫn JSONL riêng tư (chỉ dùng trong eval/private/) để lưu câu hỏi & câu trả lời.",
+    )
     args = parser.parse_args(argv)
 
     records = [
@@ -109,63 +115,121 @@ def main(argv: list[str] | None = None) -> int:
         gold_map = _map_gold_chunk_ids(conn, nb, chosen)
         rag = RAGPipeline(conn, models, faiss_dir=faiss_dir)
         rows = []
+        private_fh = None
+        if args.private_log is not None:
+            args.private_log.parent.mkdir(parents=True, exist_ok=True)
+            private_fh = args.private_log.open("w", encoding="utf-8")
 
-        for idx, rec in enumerate(chosen, start=1):
-            conn.execute("DELETE FROM messages WHERE notebook_id = ?", (nb,))
-            conn.commit()
-            t0 = time.perf_counter()
-            ans = rag.ask(nb, rec["question"])
-            wall_ms = round((time.perf_counter() - t0) * 1000)
+        try:
+            for idx, rec in enumerate(chosen, start=1):
+                conn.execute("DELETE FROM messages WHERE notebook_id = ?", (nb,))
+                conn.commit()
+                t0 = time.perf_counter()
+                ans = rag.ask(nb, rec["question"])
+                wall_ms = round((time.perf_counter() - t0) * 1000)
 
-            gold_ids = gold_map[rec["id"]]
-            cited_ids = {s.chunk_id for s in ans.citations}
-            gold_chunk_hit = bool(cited_ids & gold_ids) if rec["answerable"] else False
-            gold_page_hit = False
-            if rec["answerable"]:
-                for g in rec["gold"]:
-                    gdoc = g["doc"]
-                    gpage = int(g["page"])
-                    if any(
-                        Path(s.path).name == gdoc and s.page_start <= gpage <= s.page_end
-                        for s in ans.citations
-                    ):
-                        gold_page_hit = True
-                        break
+                gold_ids = gold_map[rec["id"]]
+                cited_ids = {s.chunk_id for s in ans.citations}
+                gold_chunk_hit = bool(cited_ids & gold_ids) if rec["answerable"] else False
+                gold_page_hit = False
+                if rec["answerable"]:
+                    for g in rec["gold"]:
+                        gdoc = g["doc"]
+                        gpage = int(g["page"])
+                        if any(
+                            Path(s.path).name == gdoc and s.page_start <= gpage <= s.page_end
+                            for s in ans.citations
+                        ):
+                            gold_page_hit = True
+                            break
 
-            refused_layer = None
-            if ans.refused:
-                refused_layer = "gate1" if "total_ms" not in ans.stats else "llm2"
+                refused_layer = None
+                if ans.refused:
+                    refused_layer = "gate1" if "total_ms" not in ans.stats else "llm2"
 
-            row = {
-                "id": rec["id"],
-                "category": rec["category"],
-                "lang_pair": rec["lang_pair"],
-                "answerable": rec["answerable"],
-                "refused": ans.refused,
-                "refused_layer": refused_layer,
-                "gold_chunk_hit": gold_chunk_hit,
-                "gold_page_hit": gold_page_hit,
-                "invalid_markers_count": len(ans.invalid_markers),
-                "fallback_citations": bool(ans.stats.get("fallback_citations", False)),
-                "best_dense": ans.stats.get("best_dense"),
-                "first_token_ms": ans.stats.get("first_token_ms"),
-                "total_ms": ans.stats.get("total_ms"),
-                "wall_ms": wall_ms,
-                "answer_tokens": ans.stats.get("answer_tokens"),
-            }
-            rows.append(row)
-            print(
-                f"[{idx:2d}/{len(chosen)}] {rec['id']} ({rec['category']}): "
-                f"refused={ans.refused}({refused_layer}) page_hit={gold_page_hit} "
-                f"chunk_hit={gold_chunk_hit} invalid={len(ans.invalid_markers)} "
-                f"wall={wall_ms}ms"
-            )
+                row = {
+                    "id": rec["id"],
+                    "category": rec["category"],
+                    "lang_pair": rec["lang_pair"],
+                    "answerable": rec["answerable"],
+                    "refused": ans.refused,
+                    "refused_layer": refused_layer,
+                    "gold_chunk_hit": gold_chunk_hit,
+                    "gold_page_hit": gold_page_hit,
+                    "invalid_markers_count": len(ans.invalid_markers),
+                    "fallback_citations": bool(ans.stats.get("fallback_citations", False)),
+                    "best_dense": ans.stats.get("best_dense"),
+                    "first_token_ms": ans.stats.get("first_token_ms"),
+                    "total_ms": ans.stats.get("total_ms"),
+                    "wall_ms": wall_ms,
+                    "answer_tokens": ans.stats.get("answer_tokens"),
+                }
+                rows.append(row)
+
+                if private_fh is not None:
+                    log_item = {
+                        "id": rec["id"],
+                        "category": rec["category"],
+                        "lang_pair": rec["lang_pair"],
+                        "answerable": rec["answerable"],
+                        "refused": ans.refused,
+                        "refused_layer": refused_layer,
+                        "gold_page_hit": gold_page_hit,
+                        "gold_chunk_hit": gold_chunk_hit,
+                        "invalid_markers": list(ans.invalid_markers),
+                        "citations": [
+                            {
+                                "doc": Path(s.path).name,
+                                "page_start": s.page_start,
+                                "page_end": s.page_end,
+                                "chunk_id": s.chunk_id,
+                            }
+                            for s in ans.citations
+                        ],
+                        "question": rec["question"],
+                        "answer": ans.text,
+                    }
+                    private_fh.write(json.dumps(log_item, ensure_ascii=False) + "\n")
+                    private_fh.flush()
+
+                print(
+                    f"[{idx:3d}/{len(chosen)}] {rec['id']} ({rec['category']}): "
+                    f"refused={ans.refused}({refused_layer}) page_hit={gold_page_hit} "
+                    f"chunk_hit={gold_chunk_hit} invalid={len(ans.invalid_markers)} "
+                    f"wall={wall_ms}ms",
+                    flush=True,
+                )
+        finally:
+            if private_fh is not None:
+                private_fh.close()
 
         answerable = [r for r in rows if r["answerable"]]
         unanswerable = [r for r in rows if not r["answerable"]]
+        in_domain = [r for r in unanswerable if r["lang_pair"] == "unanswerable_in_domain"]
+        out_domain = [r for r in unanswerable if r["lang_pair"] == "unanswerable_out_domain"]
         gen_times = [r["total_ms"] for r in rows if r["total_ms"] is not None]
         first_times = [r["first_token_ms"] for r in rows if r["first_token_ms"] is not None]
         peak_rss_mb = round(psutil.Process().memory_info().peak_wset / 1e6)
+
+        def _group_stats(field: str) -> dict[str, dict[str, int]]:
+            grouped: dict[str, list[dict]] = defaultdict(list)
+            for r in rows:
+                grouped[str(r[field])].append(r)
+            return {
+                key: {
+                    "count": len(items),
+                    "page_hit": sum(1 for x in items if x["gold_page_hit"]),
+                    "chunk_hit": sum(1 for x in items if x["gold_chunk_hit"]),
+                    "refused": sum(1 for x in items if x["refused"]),
+                    "invalid_markers": sum(x["invalid_markers_count"] for x in items),
+                }
+                for key, items in sorted(grouped.items())
+            }
+
+        page_hits = sum(1 for r in answerable if r["gold_page_hit"])
+        chunk_hits = sum(1 for r in answerable if r["gold_chunk_hit"])
+        wrong_ref = sum(1 for r in answerable if r["refused"])
+        unans_ref = sum(1 for r in unanswerable if r["refused"])
 
         summary = {
             "meta": {
@@ -180,16 +244,28 @@ def main(argv: list[str] | None = None) -> int:
                 "peak_rss_mb": peak_rss_mb,
             },
             "summary": {
-                "answerable_page_hit": f"{sum(r['gold_page_hit'] for r in answerable)}/{len(answerable)}",
-                "answerable_chunk_hit": f"{sum(r['gold_chunk_hit'] for r in answerable)}/{len(answerable)}",
-                "wrongly_refused": sum(r["refused"] for r in answerable),
-                "unanswerable_refused": f"{sum(r['refused'] for r in unanswerable)}/{len(unanswerable)}",
+                "answerable_page_hit": f"{page_hits}/{len(answerable)}",
+                "answerable_page_hit_rate": round(page_hits / len(answerable), 4) if answerable else 0.0,
+                "answerable_chunk_hit": f"{chunk_hits}/{len(answerable)}",
+                "answerable_chunk_hit_rate": round(chunk_hits / len(answerable), 4) if answerable else 0.0,
+                "wrongly_refused": wrong_ref,
+                "wrongly_refused_rate": round(wrong_ref / len(answerable), 4) if answerable else 0.0,
+                "unanswerable_refused": f"{unans_ref}/{len(unanswerable)}",
+                "unanswerable_refused_rate": round(unans_ref / len(unanswerable), 4) if unanswerable else 0.0,
+                "unanswerable_in_domain_refused": (
+                    f"{sum(1 for r in in_domain if r['refused'])}/{len(in_domain)}"
+                ),
+                "unanswerable_out_domain_refused": (
+                    f"{sum(1 for r in out_domain if r['refused'])}/{len(out_domain)}"
+                ),
                 "unanswerable_refused_gate1": sum(r["refused_layer"] == "gate1" for r in unanswerable),
                 "unanswerable_refused_llm2": sum(r["refused_layer"] == "llm2" for r in unanswerable),
                 "invalid_markers_total": sum(r["invalid_markers_count"] for r in rows),
                 "fallback_citations_total": sum(r["fallback_citations"] for r in answerable),
                 "median_first_token_ms": sorted(first_times)[len(first_times) // 2] if first_times else None,
                 "median_total_ms": sorted(gen_times)[len(gen_times) // 2] if gen_times else None,
+                "by_category": _group_stats("category"),
+                "by_lang_pair": _group_stats("lang_pair"),
             },
             "rows": rows,
         }

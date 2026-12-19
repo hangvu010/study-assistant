@@ -56,19 +56,36 @@
 | `0.85` | `dense_only` | 66.7% | 33.3% | 100.0% | 15.3% | 75.7% | 0.526 |
 | `0.85` | `hybrid_gate` | 6.7% | 0.0% | 13.3% | 0.0% | 53.3% | 0.125 |
 
-## 4. Kiểm chứng sinh câu trả lời `Qwen3-4B-Q4_K_M.gguf` (mẫu phân tầng 24 câu)
+## 4. Kiểm chứng sinh câu trả lời `Qwen3-4B-Q4_K_M.gguf` (toàn bộ 200 câu)
 
 | Chỉ số | Kết quả |
 |---|---|
 | Model | `Qwen3-4B-Q4_K_M.gguf` |
-| Trích đúng trang (`answerable`) | 15/18 |
-| Trích đúng chunk gold (`answerable`) | 15/18 |
-| Từ chối oan (`wrongly_refused`) | 1 |
-| Từ chối đúng (`unanswerable`) | 6/6 (gate1=0, llm2=6) |
+| Trích đúng trang (`answerable`) | 151/170 |
+| Trích đúng chunk gold (`answerable`) | 148/170 |
+| Từ chối oan (`wrongly_refused`) | 10 |
+| Từ chối đúng (`unanswerable`) | 29/30 (gate1=1, llm2=28) |
+| Trong đó In-domain (`unanswerable_in_domain`) | 14/15 |
+| Trong đó Out-domain (`unanswerable_out_domain`) | 15/15 |
 | Marker trích dẫn bịa (`invalid_markers`) | 1 |
 | Nguồn dự phòng (`fallback_citations`) | 0 |
-| Trung vị TTFT / tổng thời gian (ms) | 3357 / 6596 |
-| Peak RSS | 2728 MB |
+| Trung vị TTFT / tổng thời gian (ms) | 3845 / 6989 |
+| Peak RSS | 2966 MB |
+
+### Phân rã theo nhóm câu hỏi và cặp ngôn ngữ
+
+| Nhóm | Số câu | Page Hit | Chunk Hit | Từ chối | Marker bịa |
+|---|---|---|---|---|---|
+| `cat:algorithm_formula` | 40 | 35/40 | 33/40 | 3 | 1 |
+| `cat:definition` | 40 | 37/40 | 37/40 | 0 | 0 |
+| `cat:explanation` | 40 | 37/40 | 37/40 | 1 | 0 |
+| `cat:multi_chunk` | 30 | 29/30 | 29/30 | 1 | 0 |
+| `cat:multi_doc` | 20 | 13/20 | 12/20 | 5 | 0 |
+| `cat:unanswerable` | 30 | — | — | 29 | 0 |
+| `lang:unanswerable_in_domain` | 15 | — | — | 14 | 0 |
+| `lang:unanswerable_out_domain` | 15 | — | — | 15 | 0 |
+| `lang:vi-en` | 46 | 40/46 | 37/46 | 4 | 0 |
+| `lang:vi-vi` | 124 | 111/124 | 111/124 | 6 | 1 |
 
 ## 5. Đo hiệu năng LLM mặc định (`scripts/bench_llm.py`)
 

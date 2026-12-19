@@ -96,9 +96,14 @@ def build_tables(ret_path: Path, gen_path: Path, bench_path: Path) -> str:
     if gen_path.exists():
         gen = json.loads(gen_path.read_text(encoding="utf-8"))
         gm, gs = gen["meta"], gen["summary"]
+        scope_label = (
+            f"toàn bộ {gm['sample_size']} câu"
+            if gm["sample_size"] >= 200
+            else f"mẫu phân tầng {gm['sample_size']} câu"
+        )
         lines += [
             "",
-            f"## 4. Kiểm chứng sinh câu trả lời `{gm['model_name']}` (mẫu phân tầng {gm['sample_size']} câu)",
+            f"## 4. Kiểm chứng sinh câu trả lời `{gm['model_name']}` ({scope_label})",
             "",
             "| Chỉ số | Kết quả |",
             "|---|---|",
@@ -107,11 +112,44 @@ def build_tables(ret_path: Path, gen_path: Path, bench_path: Path) -> str:
             f"| Trích đúng chunk gold (`answerable`) | {gs['answerable_chunk_hit']} |",
             f"| Từ chối oan (`wrongly_refused`) | {gs['wrongly_refused']} |",
             f"| Từ chối đúng (`unanswerable`) | {gs['unanswerable_refused']} (gate1={gs['unanswerable_refused_gate1']}, llm2={gs['unanswerable_refused_llm2']}) |",
+        ]
+        if "unanswerable_in_domain_refused" in gs:
+            lines.append(
+                f"| Trong đó In-domain (`unanswerable_in_domain`) | {gs['unanswerable_in_domain_refused']} |"
+            )
+        if "unanswerable_out_domain_refused" in gs:
+            lines.append(
+                f"| Trong đó Out-domain (`unanswerable_out_domain`) | {gs['unanswerable_out_domain_refused']} |"
+            )
+        lines += [
             f"| Marker trích dẫn bịa (`invalid_markers`) | {gs['invalid_markers_total']} |",
             f"| Nguồn dự phòng (`fallback_citations`) | {gs['fallback_citations_total']} |",
             f"| Trung vị TTFT / tổng thời gian (ms) | {gs['median_first_token_ms']} / {gs['median_total_ms']} |",
             f"| Peak RSS | {gm['peak_rss_mb']} MB |",
         ]
+        if gs.get("by_category") or gs.get("by_lang_pair"):
+            lines += [
+                "",
+                "### Phân rã theo nhóm câu hỏi và cặp ngôn ngữ",
+                "",
+                "| Nhóm | Số câu | Page Hit | Chunk Hit | Từ chối | Marker bịa |",
+                "|---|---|---|---|---|---|",
+            ]
+            for cat, stats in gs.get("by_category", {}).items():
+                page_txt = "—" if cat == "unanswerable" else f"{stats['page_hit']}/{stats['count']}"
+                chunk_txt = "—" if cat == "unanswerable" else f"{stats['chunk_hit']}/{stats['count']}"
+                lines.append(
+                    f"| `cat:{cat}` | {stats['count']} | {page_txt} | {chunk_txt} | "
+                    f"{stats['refused']} | {stats['invalid_markers']} |"
+                )
+            for lp, stats in gs.get("by_lang_pair", {}).items():
+                is_unans = lp.startswith("unanswerable")
+                page_txt = "—" if is_unans else f"{stats['page_hit']}/{stats['count']}"
+                chunk_txt = "—" if is_unans else f"{stats['chunk_hit']}/{stats['count']}"
+                lines.append(
+                    f"| `lang:{lp}` | {stats['count']} | {page_txt} | {chunk_txt} | "
+                    f"{stats['refused']} | {stats['invalid_markers']} |"
+                )
 
     if bench_path.exists():
         bench = json.loads(bench_path.read_text(encoding="utf-8"))
@@ -132,7 +170,9 @@ def build_tables(ret_path: Path, gen_path: Path, bench_path: Path) -> str:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ret_path = ROOT / "eval/results/exp_000/retrieval.json"
-    gen_path = ROOT / "eval/results/exp_000/generation_qwen4b_sample24.json"
+    full_gen_path = ROOT / "eval/results/exp_000/generation_qwen4b_full200.json"
+    sample_gen_path = ROOT / "eval/results/exp_000/generation_qwen4b_sample24.json"
+    gen_path = full_gen_path if full_gen_path.exists() else sample_gen_path
     bench_path = ROOT / "eval/results/bench_VuNguyenHa.json"
     out_path = ROOT / "eval/results/exp_000/tables.md"
     out_path.parent.mkdir(parents=True, exist_ok=True)

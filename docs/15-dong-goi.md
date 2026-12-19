@@ -2,7 +2,7 @@
 
 ## 1. Nguyên tắc
 - Đóng gói chế độ **onedir** (`dist/StudyAssistant/StudyAssistant.exe`) để app khởi động nhanh và không phải giải nén hàng trăm MB thư viện mỗi lần mở.
-- **Không nhét `models/` và `data/` vào trong file `.exe`** (model Qwen3-1.7B + embedding `multilingual-e5-small` nặng hơn 1,5 GB).
+- **Không nhét `models/` và `data/` vào trong file `.exe`** (model Qwen3-4B + embedding `multilingual-e5-small` nặng khoảng 3,0 GB; máy yếu thuần CPU có thể dùng `--lite` với Qwen3-1.7B).
 - Khi chạy bản đã đóng gói (`sys.frozen == True`), hàm `config.app_root()` tự trỏ về thư mục chứa `StudyAssistant.exe` nên app đọc `models/` và tạo `data/` ngay cạnh file `.exe` (hoặc theo biến môi trường `SA_MODELS_DIR` / `SA_DATA_DIR`).
 
 ## 2. Cách đóng gói trên Windows 11
@@ -23,7 +23,7 @@ StudyAssistant/
 ├── StudyAssistant.exe
 ├── _internal/            # Python runtime, PySide6, llama_cpp, faiss...
 ├── models/               # Chép từ thư mục models/ của repo (để ngoài exe)
-│   ├── llm/Qwen3-1.7B-Q4_K_M.gguf
+│   ├── llm/Qwen3-4B-Q4_K_M.gguf   # (hoặc Qwen3-1.7B-Q4_K_M.gguf nếu dùng bản --lite)
 │   └── embedding/multilingual-e5-small/
 └── data/                 # Tự sinh khi chạy (app.db, faiss/, logs/crash.log)
 ```

@@ -86,7 +86,8 @@ def _install_qt_handler() -> None:
         if message not in _state["seen"] and len(_state["seen"]) < 500:
             _state["seen"].add(message)
             _write(f"[{_now()}] Qt {label}: {message}")
-        sys.stderr.write(message + "\n")   # vẫn hiện ở cửa sổ lệnh như trước
+        if sys.stderr is not None:
+            sys.stderr.write(message + "\n")   # vẫn hiện ở cửa sổ lệnh như trước
 
     qInstallMessageHandler(handler)
     _state["qt_handler"] = handler   # giữ tham chiếu để Python không dọn mất

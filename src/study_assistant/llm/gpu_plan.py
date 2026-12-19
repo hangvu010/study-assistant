@@ -111,10 +111,16 @@ def probe_vulkan_log() -> str:
     import sys
 
     code = "import llama_cpp.llama_cpp as lc\nlc.llama_backend_init()\n"
+    cmd = (
+        [sys.executable, "--probe-vulkan"]
+        if getattr(sys, "frozen", False)
+        else [sys.executable, "-c", code]
+    )
+    kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
     try:
         done = subprocess.run(
-            [sys.executable, "-c", code],
-            capture_output=True, text=True, timeout=30, check=False,
+            cmd,
+            capture_output=True, text=True, timeout=30, check=False, **kwargs,
         )
     except (OSError, subprocess.TimeoutExpired):
         return ""

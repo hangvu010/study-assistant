@@ -26,3 +26,39 @@ def test_pyinstaller_spec_and_build_script_exist():
     assert "0001_init.sql" in spec_text
     assert "icons" in spec_text
     assert "models/" not in spec_text and "models\\" not in spec_text
+
+
+def test_probe_vulkan_log_uses_internal_flag_when_frozen(monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    from study_assistant.llm import gpu_plan
+
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        seen["kwargs"] = kwargs
+        return SimpleNamespace(stderr="ggml_vulkan: 0 = GTX 1650 | uma: 0", stdout="")
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    out = gpu_plan.probe_vulkan_log()
+    assert seen["cmd"] == [sys.executable, "--probe-vulkan"]
+    assert "GTX 1650" in out
+
+
+def test_crashlog_qt_handler_handles_none_stderr(monkeypatch, tmp_path):
+    from PySide6.QtCore import QtMsgType
+
+    from study_assistant import crashlog
+
+    monkeypatch.setattr(sys, "stderr", None)
+    crashlog.install(tmp_path)
+    try:
+        handler = crashlog._state["qt_handler"]
+        handler(QtMsgType.QtWarningMsg, None, "test frozen warning")
+    finally:
+        crashlog.uninstall()
+    log_text = (tmp_path / "crash.log").read_text(encoding="utf-8")
+    assert "test frozen warning" in log_text

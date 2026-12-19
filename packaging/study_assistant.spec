@@ -2,7 +2,7 @@
 """Cấu hình PyInstaller chế độ onedir cho Study Assistant (model để ngoài exe)."""
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 ROOT = Path(SPECPATH).resolve().parent
 SRC = ROOT / "src" / "study_assistant"
@@ -13,9 +13,24 @@ datas = [
 ]
 binaries = []
 
-for pkg in ("llama_cpp", "faiss", "underthesea", "pymupdf"):
+for pkg in (
+    "llama_cpp",
+    "faiss",
+    "underthesea",
+    "underthesea_core",
+    "pymupdf",
+    "sentence_transformers",
+    "transformers",
+):
     try:
-        datas += collect_data_files(pkg)
+        pkg_datas = collect_data_files(pkg)
+        if pkg == "underthesea":
+            # Bỏ thư mục tài nguyên tùy chọn để tránh tạo namespace package rỗng gây lỗi optional_imports.
+            pkg_datas = [
+                item for item in pkg_datas
+                if not item[1].replace("\\", "/").startswith(("underthesea/agent", "underthesea/address"))
+            ]
+        datas += pkg_datas
     except Exception:
         pass
     try:
@@ -23,14 +38,46 @@ for pkg in ("llama_cpp", "faiss", "underthesea", "pymupdf"):
     except Exception:
         pass
 
+for dist_name in (
+    "tqdm",
+    "regex",
+    "requests",
+    "packaging",
+    "filelock",
+    "numpy",
+    "tokenizers",
+    "huggingface-hub",
+    "safetensors",
+    "torch",
+    "pyyaml",
+    "transformers",
+    "sentence-transformers",
+    "underthesea",
+):
+    try:
+        datas += copy_metadata(dist_name)
+    except Exception:
+        pass
+
 hiddenimports = [
     "llama_cpp",
     "faiss",
     "underthesea",
+    "underthesea.pipeline.word_tokenize",
+    "sklearn_crfsuite",
+    "pycrfsuite",
     "sentence_transformers",
+    "sentence_transformers.models",
+    "transformers.models.bert",
+    "transformers.models.bert.modeling_bert",
+    "transformers.models.xlm_roberta",
+    "transformers.models.xlm_roberta.tokenization_xlm_roberta_fast",
     "pymupdf",
     "docx",
     "pptx",
+    "PySide6.QtPdf",
+    "PySide6.QtPdfWidgets",
+    "PySide6.QtSvg",
 ]
 
 a = Analysis(

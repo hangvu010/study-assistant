@@ -1,7 +1,8 @@
-"""Chạy Qwen3-1.7B (file GGUF) bằng llama.cpp qua thư viện llama-cpp-python.
+"""Chạy Qwen3-4B (mặc định, file GGUF Q4_K_M ~2,5 GB) bằng llama.cpp qua thư viện llama-cpp-python.
 
-VÌ SAO llama.cpp: chạy được model đã nén 4-bit (Q4_K_M, ~1,1 GB) trên CPU hoặc GPU yếu,
+VÌ SAO llama.cpp: chạy được model đã nén 4-bit (Q4_K_M) trên GPU yếu hoặc CPU,
 không cần internet, không cần server. GGUF là định dạng file model của llama.cpp.
+Có thể đổi sang Qwen3-1.7B-Q4_K_M (~1,1 GB) qua biến môi trường SA_LLM_PATH.
 VÌ SAO "stream": in từng chữ ra ngay khi model sinh, người dùng thấy app đang chạy
 thay vì nhìn màn hình đứng yên 20 giây.
 """

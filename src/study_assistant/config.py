@@ -22,7 +22,7 @@ PROJECT_ROOT = app_root()
 MODELS_DIR = Path(os.environ.get("SA_MODELS_DIR", PROJECT_ROOT / "models"))
 DATA_DIR = Path(os.environ.get("SA_DATA_DIR", PROJECT_ROOT / "data"))
 
-LLM_PATH = Path(os.environ.get("SA_LLM_PATH", MODELS_DIR / "llm" / "Qwen3-1.7B-Q4_K_M.gguf"))
+LLM_PATH = Path(os.environ.get("SA_LLM_PATH", MODELS_DIR / "llm" / "Qwen3-4B-Q4_K_M.gguf"))
 EMBEDDING_DIR = MODELS_DIR / "embedding" / "multilingual-e5-small"
 
 # --- Chia đoạn (chunk) ---

@@ -1,0 +1,38 @@
+{
+  "status": "measured",
+  "machine": {
+    "hostname": "VuNguyenHa",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+    "python": "3.12.4"
+  },
+  "model_path": "C:\\Users\\FPT\\study-assistant\\models\\llm\\Qwen3-4B-Q4_K_M.gguf",
+  "metrics": {
+    "ttft_s": 0.461,
+    "decode_tok_s": 30.543,
+    "output_tokens": 229,
+    "prompt_tokens": 60,
+    "total_s": 7.926,
+    "rss_before_mb": 21.5,
+    "rss_loaded_mb": 2147.8,
+    "rss_after_close_mb": 80.0,
+    "peak_rss_mb": 2495.2,
+    "vram_free_mib_before": 3938,
+    "vram_free_mib_after": 3923,
+    "gpu_driver": "610.62",
+    "gpu_name": "NVIDIA GeForce GTX 1650 with Max-Q Design"
+  },
+  "raw_stats": {
+    "prompt_tokens": 60,
+    "answer_tokens": 229,
+    "first_token_ms": 461,
+    "total_ms": 7926
+  },
+  "notes": [
+    "ttft_s là first_token_ms của llama-cpp chia 1000.",
+    "decode_tok_s = (answer_tokens - 1) / (total_ms - first_token_ms), đơn vị token/giây.",
+    "rss_loaded_mb đo khi model còn mở. rss_after_close_mb đo sau engine.close().",
+    "peak_rss_mb là ru_maxrss của cả tiến trình, gồm cả phần test đã chạy trước đó nếu có.",
+    "Không có nvidia-smi thì VRAM để null."
+  ]
+}

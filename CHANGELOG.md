@@ -4,6 +4,23 @@
 
 ## [Chưa phát hành]
 
+### 19/12/2026: chốt `Qwen3-4B-Q4_K_M` mặc định (ADR 0004) & đánh giá benchmark 200 câu trên 6 giáo trình thật
+
+1. **Chốt `Qwen3-4B-Q4_K_M.gguf` làm LLM mặc định (`config.py`, `scripts/download_models.py`, `llm/engine.py`, `README.md`, `docs/adr/0004-chuyen-mac-dinh-qwen3-4b.md`).** Thêm cờ `--lite` trong `download_models.py` và giữ `SA_LLM_PATH` để đổi về `Qwen3-1.7B-Q4_K_M` trên máy thuần CPU.
+2. **Bộ công cụ & benchmark 200 câu chuẩn M2 (`eval/`, `scripts/validate_benchmark.py`, `scripts/make_tables.py`, `tests/unit/test_metrics.py`).**
+   - Cơ cấu `40/40/40/30/20/30` (170 có đáp án + 30 không đáp án: 15 in-domain + 15 out-domain; `vi-vi = 124`, `vi-en = 46`; **236 trích đoạn gold** ánh xạ 100% chunk thật trên 6 tài liệu trong `eval/private/` — không commit).
+   - Sinh tự động `eval/results/exp_000/retrieval.json`, `generation_qwen4b_sample24.json`, `tables.md` (không chứa văn bản gốc tài liệu).
+
+Kết quả đo trên Windows 11 / GTX 1650 Max-Q (`19/12/2026`, nhánh `wip/phase6-qwen4b-benchmark200`):
+- `scripts/bench_llm.py` (`Qwen3-4B-Q4_K_M`): `ttft_s = 0.461 s`, `decode_tok_s = 30.543 tok/s`, `total_s = 7.926 s`, `rss_loaded_mb = 2,147.8`, `rss_after_close_mb = 80.0`, `peak_rss_mb = 2,495.2 MB`.
+- `pytest -m model -s` (mặc định `Qwen3-4B`): **5 passed, 222 deselected in 205.62 s** (`page_correct = 10/10`, `refused_correctly = 3/3`, `wrongly_refused = 0`, `peak_rss_mb = 2,438 MB`, `ingest_seconds_4_pages = 37.05 s`).
+- `eval/run_retrieval.py` (170 câu có đáp án, 6 file / 238 chunk, `peak_rss_mb = 1,262 MB`):
+  - `bm25_raw`: `Recall@5 = 0.835`, `Hit@5 = 0.888`, `MRR@10 = 0.723`, `nDCG@5 = 0.731`.
+  - `dense`: `Recall@5 = 0.788`, `Hit@5 = 0.853`, `MRR@10 = 0.742`, `nDCG@5 = 0.726`.
+  - `hybrid_app`: **`Recall@5 = 0.868 [0.821, 0.910]`**, **`Hit@5 = 0.923 [0.882, 0.959]`**, **`MRR@10 = 0.771 [0.718, 0.821]`**, **`nDCG@5 = 0.768 [0.718, 0.813]`** (`vi-vi`: `R@5 = 0.897`, `vi-en`: `R@5 = 0.790`, `multi_doc`: `R@5 = 0.500`).
+  - Quét ngưỡng Lớp 1 (200 câu): `answerable` min `0.8239` (p50 `0.88`), `in-domain unanswerable` max `0.8735` (p50 `0.87`), `out-domain` max `0.8382` (p50 `0.81`). Ngưỡng `0.75` chỉ bắt `3.3%` tại Lớp 1; `0.82` (`dense_only`) đạt `out-domain = 73.3%`, `false_refusal = 0.0%`, `balanced_acc = 70.0%`. Giữ `0.75` chờ người dùng chốt.
+- `eval/run_generation.py --limit 24` (`Qwen3-4B`): `page_hit = 15/18`, `chunk_hit = 15/18`, `wrongly_refused = 1` (`md_007`), `unanswerable_refused = 6/6` (6/6 bởi Lớp 2 LLM), `invalid_markers = 1` (đã loại), `fallback_citations = 0`, trung vị `TTFT = 3,357 ms`, `total = 6,596 ms`, `peak_rss_mb = 2,728 MB`.
+
 ### 19/12/2026: sửa lỗi `PdfPane` báo "Không mở được PDF" khi mở nguồn qua `QBuffer`
 
 1. **Nguyên nhân & sửa (`ui/pdf_pane.py`).** Trong PySide6 `6.12`, overload `QPdfDocument.load(QIODevice)` trả về `None` thay vì `QPdfDocument.Error`, khiến điều kiện `error != QPdfDocument.Error.None_` luôn báo lỗi `"Không mở được PDF"` cho mọi luồng xem nguồn (chat cũ, trích dẫn, Quiz, Flashcard, Học cùng trợ lý). Đổi sang đọc `self._document.error()` cho cả hai nhánh `load(buf)` và `load(path)`.

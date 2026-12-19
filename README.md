@@ -30,7 +30,8 @@ pip install -r requirements/gpu-vulkan.txt
 # 4. Cài chính dự án ở chế độ "editable" để import được study_assistant
 pip install -e .
 
-# 5. Tải model (cần internet MỘT lần, ~1,6 GB), rồi kiểm tra môi trường
+# 5. Tải model (cần internet MỘT lần, ~3,0 GB gồm Qwen3-4B + e5-small), rồi kiểm tra môi trường
+#    (máy yếu thuần CPU có thể thêm cờ --lite để tải Qwen3-1.7B ~1,1 GB)
 python scripts/download_models.py
 python scripts/check_env.py
 python scripts/bench_llm.py
@@ -112,7 +113,7 @@ Cổng MVP ghi kết quả từng câu (trang trích dẫn, thời gian, RAM) v�
 - Giao diện: PySide6 (Qt 6); việc nặng chạy trong QThread.
 - Đọc tài liệu: PyMuPDF, python-docx, python-pptx.
 - Tìm kiếm lai: BM25 (SQLite FTS5 + tách từ underthesea) kết hợp tìm theo ngữ nghĩa (multilingual-e5-small + FAISS), hợp nhất bằng RRF, có reranker tuỳ chọn.
-- LLM cục bộ: Qwen3-1.7B GGUF Q4_K_M chạy bằng llama.cpp (llama-cpp-python), tắt chế độ thinking (có thể thử model khác bằng biến môi trường `SA_LLM_PATH`).
+- LLM cục bộ: Qwen3-4B GGUF Q4_K_M (~2,5 GB, mặc định — xem ADR 0004) chạy bằng llama.cpp (llama-cpp-python), tắt chế độ thinking (có thể đổi về Qwen3-1.7B qua biến môi trường `SA_LLM_PATH` hoặc `scripts/download_models.py --lite`).
 - Fine-tune embedding cho tiếng Việt (sau MVP), train trên Kaggle (chính) hoặc Colab.
 - Đóng gói: PyInstaller (onedir), model để ngoài exe.
 

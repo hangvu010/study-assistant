@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Study Assistant Benchmark 200 Question Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "category",
+    "question",
+    "answerable",
+    "lang_pair",
+    "reference_answer",
+    "gold"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z]+_[0-9]{3}$"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "definition",
+        "explanation",
+        "algorithm_formula",
+        "multi_chunk",
+        "multi_doc",
+        "unanswerable"
+      ]
+    },
+    "question": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 300
+    },
+    "answerable": {
+      "type": "boolean"
+    },
+    "lang_pair": {
+      "type": "string",
+      "enum": [
+        "vi-vi",
+        "vi-en",
+        "mixed",
+        "unanswerable_in_domain",
+        "unanswerable_out_domain"
+      ]
+    },
+    "reference_answer": {
+      "type": "string"
+    },
+    "gold": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["doc", "page", "quote"],
+        "properties": {
+          "doc": { "type": "string", "minLength": 1 },
+          "page": { "type": "integer", "minimum": 1 },
+          "quote": { "type": "string", "minLength": 12 }
+        }
+      }
+    }
+  }
+}
